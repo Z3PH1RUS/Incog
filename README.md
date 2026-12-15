@@ -1,3 +1,16 @@
+---
+title: Incog
+emoji: 🕶️
+colorFrom: gray
+colorTo: black
+sdk: docker
+app_port: 3000
+pinned: false
+license: mit
+short_description: Private Ultraviolet + Scramjet web proxy
+fullWidth: true
+---
+
 # Incog
 
 Incog is a privacy-oriented web proxy with an incognito-mode look: matte black, charcoal surfaces, and a grey accent. You type a URL; Incog opens it through a real interception proxy so the destination sees this host instead of your browser.
@@ -6,7 +19,7 @@ The **primary engine is [Ultraviolet](https://github.com/titaniumnetwork-dev/Ult
 
 This is a personal hop, not Tor and not an anonymity network.
 
-**Live site:** [https://incog-production-591c.up.railway.app](https://incog-production-591c.up.railway.app)
+**Free host:** [Hugging Face Spaces](#hugging-face-spaces-public-url-free) (Docker). Railway’s old URL is down.
 
 Want to host your own copy? One Node process is the whole product — see [Host it as its own website](#host-it-as-its-own-website). GitHub Pages cannot do this.
 
@@ -130,6 +143,34 @@ GitHub Pages, Cloudflare Pages, and typical Vercel/Netlify functions cannot run 
 
 Use a host that keeps a Node process up and passes WebSockets through.
 
+### Hugging Face Spaces (public URL, free)
+
+[Create a Docker Space](https://huggingface.co/new-space?name=incog&sdk=docker) (free CPU is enough), then either:
+
+**A. Duplicate this repo into the Space**
+
+1. SDK **Docker**, hardware **CPU basic**.
+2. In the Space **Files**, upload or push this GitHub repo (the root `Dockerfile` is the app).
+3. If the Space README is empty, paste [`huggingface/README.md`](./huggingface/README.md). The important line is `app_port: 3000` — Incog listens on 3000, not Hugging Face’s default 7860.
+4. Wait for the build (several minutes: `npm ci` inside Docker).
+5. Open the **direct** URL `https://<your-username>-incog.hf.space` (not the huggingface.co embed). Incog sends COOP/COEP headers, so the Hub iframe stays blank.
+
+**B. Push this GitHub repo to a Space**
+
+```bash
+pip install huggingface_hub
+huggingface-cli login
+huggingface-cli repo create incog --type space --space_sdk docker
+git remote add hf https://huggingface.co/spaces/YOURUSER/incog
+git push hf main
+```
+
+The root `Dockerfile` and the `app_port: 3000` YAML at the top of this README are what Hugging Face needs.
+
+Free CPU Spaces sleep when idle. The first visit after that can take about a minute. `/health` should return `{"ok":true,...}` when it is awake.
+
+After it is live, point the Cloudflare Worker `ORIGIN` at `<your-username>-incog.hf.space` (no `https://`) if you still want a `workers.dev` front door.
+
 ### Render (public URL, free)
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Z3PH1RUS/Incog)
@@ -141,15 +182,15 @@ Use a host that keeps a Node process up and passes WebSockets through.
 
 ### Railway
 
-Live deployment: [https://incog-production-591c.up.railway.app](https://incog-production-591c.up.railway.app)
+The previous live URL `incog-production-591c.up.railway.app` now returns Railway’s `Application not found` (service gone or unpaid). Hugging Face is the free replacement.
 
 [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/template?repo=https://github.com/Z3PH1RUS/Incog)
 
-Same app: `npm start`, health check `/health`. Deploys from `main`.
+Same app: `npm start`, health check `/health`. Deploys from `main` if you still have a paid/trial project.
 
 ### Custom domains (paused)
 
-The live product is the Railway URL above. FreeDNS/Dynu CNAMEs were parked after Railway’s train-404 / TXT-quota issues.
+Custom domains are optional. The free public URL is the Hugging Face Space (`*.hf.space`). FreeDNS/Dynu CNAMEs were parked after Railway’s train-404 / TXT-quota issues.
 
 ### How nowgg.fun is run (reference)
 
@@ -170,9 +211,9 @@ INCOG_DOMAIN=incog.example.com docker compose up -d --build
 
 Point an A record at that machine. Caddy gets the certificate.
 
-### Cloudflare (in front of Railway)
+### Cloudflare (in front of Hugging Face or Railway)
 
-Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Node process, so `/wisp/` browsing would fail. Keep Railway as the origin. Cloudflare is only the public URL.
+Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Node process, so `/wisp/` browsing would fail. Keep Hugging Face (or another Node host) as the origin. Cloudflare is only the public URL.
 
 1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com).
 2. On a machine where you can log in (browser login):
@@ -183,7 +224,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-3. Wrangler prints a URL like `https://incog.<account>.workers.dev`. That is Incog on Cloudflare; it still proxies to `incog-production-591c.up.railway.app`.
+3. Wrangler prints a URL like `https://incog.<account>.workers.dev`. Point `ORIGIN` in `deploy/wrangler.toml` at your Hugging Face host (`<user>-incog.hf.space`) or another Node origin.
 
 **Your own domain** (example: `incog.example.com`):
 
