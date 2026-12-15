@@ -13,7 +13,7 @@ fullWidth: true
 
 # Incog on Hugging Face
 
-**Docker Spaces require a paid Hugging Face plan (PRO / Team).** A free account cannot create this Space. For $0 hosting use [Koyeb](https://www.koyeb.com/) with the Git buildpack instead (see the GitHub README).
+**Docker Spaces require a paid Hugging Face plan (PRO / Team).** A free account cannot create this Space. For $0 hosting use [Render](https://dashboard.render.com/) with a native Node web service instead (see the GitHub README).
 
 This Space, on a paid plan, runs the full Incog Node process (UI + Ultraviolet + Scramjet + Wisp) in Docker. It is not a static GitHub Pages site.
 

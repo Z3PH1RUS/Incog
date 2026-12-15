@@ -7,12 +7,16 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("free hosting", () => {
-  it("points free deploys at Koyeb buildpack, not a paid Hugging Face Docker Space", () => {
+  it("points free deploys at Render Node, not paid Hugging Face Docker or Koyeb", () => {
     const readme = readFileSync(path.join(root, "README.md"), "utf8");
-    assert.match(readme, /app\.koyeb\.com\/deploy/);
-    assert.match(readme, /instance_type=free/);
-    assert.match(readme, /builder=buildpack/);
-    assert.match(readme, /Hugging Face \*\*Docker\*\* Spaces require a paid Hugging Face plan/);
+    const blueprint = readFileSync(path.join(root, "render.yaml"), "utf8");
+    assert.match(readme, /render\.com\/deploy\?repo=https:\/\/github\.com\/Z3PH1RUS\/Incog/);
+    assert.match(readme, /Runtime \*\*Node\*\*, instance \*\*Free\*\*/);
+    assert.match(readme, /joining Mistral/);
+    assert.match(readme, /Hugging Face \*\*PRO\*\*/);
+    assert.match(blueprint, /runtime: node/);
+    assert.match(blueprint, /plan: free/);
+    assert.match(blueprint, /startCommand: npm start/);
   });
 
   it("still documents Docker app_port 3000 for paid Hugging Face Spaces", () => {

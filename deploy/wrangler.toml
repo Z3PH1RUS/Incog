@@ -4,6 +4,6 @@ compatibility_date = "2026-09-14"
 workers_dev = true
 
 [vars]
-# Node origin that actually runs Incog (Koyeb, Render, Railway, …).
-# Example: "incog-yourorg-hash.koyeb.app"
+# Node origin that actually runs Incog (Render, Railway, …).
+# Example: "incog-xxxx.onrender.com"
 ORIGIN = "incog-production-591c.up.railway.app"
