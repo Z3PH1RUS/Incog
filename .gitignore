@@ -14,3 +14,5 @@ coverage/
 .railway/
 .incog-node/
 .cache/
+__pycache__/
+*.pyc
