@@ -19,7 +19,7 @@ The **primary engine is [Ultraviolet](https://github.com/titaniumnetwork-dev/Ult
 
 This is a personal hop, not Tor and not an anonymity network.
 
-**Free host:** [Render](#render-public-url-free) (native Node, no Docker, no card). Railway is down. Hugging Face Docker Spaces need PRO. Koyeb is joining Mistral and no longer offers a free signup.
+**Free host:** [GitHub Codespaces](#github-codespaces-runs-on-github) if other PaaS accounts are suspended. [Render](#render-public-url-free) if you still have a Render login. GitHub Pages (`github.io`) cannot run this. Railway is down. Hugging Face Docker and new Koyeb signups are paid.
 
 Want to host your own copy? One Node process is the whole product — see [Host it as its own website](#host-it-as-its-own-website). GitHub Pages cannot do this.
 
@@ -142,6 +142,24 @@ Incog **is** the proxy. One Node process serves the UI, Ultraviolet, Scramjet, a
 GitHub Pages, Cloudflare Pages, and typical Vercel/Netlify functions cannot run this. They have no long-lived process and they drop `/wisp/` upgrades. The UI would load; browsing would not.
 
 Use a host that keeps a Node process up and passes WebSockets through.
+
+### GitHub Codespaces (runs on GitHub)
+
+**GitHub Pages (`*.github.io`) cannot host Incog.** Pages only serves files. There is no Node process and `/wisp/` never upgrades, even if you put Cloudflare in front of the github.io URL.
+
+If Railway / Render / Hugging Face / Koyeb accounts are suspended, use **Codespaces** — that is still GitHub, and it runs the real Node server.
+
+[![Open in GitHub Codespaces](https://img.shields.io/badge/Open_in-GitHub_Codespaces-24292f?logo=github)](https://codespaces.new/Z3PH1RUS/Incog?quickstart=1)
+
+1. On the repo: **Code → Codespaces → Create codespace on main**.
+2. Wait for `npm ci` (the [devcontainer](./.devcontainer/devcontainer.json) does this).
+3. In the terminal: `npm start`.
+4. Open the **Ports** tab, find port **3000**, set visibility to **Public**, copy the forwarded HTTPS URL.
+5. Open that URL. `/health` should return `{"ok":true,...}`.
+
+Included on a personal GitHub Free account: 120 core-hours/month. The codespace sleeps when you stop it; a public port goes private again after a restart, so set Public each time.
+
+This is a personal hop, not a 24/7 public site. For an always-on URL use Render if that account still works.
 
 ### Render (public URL, free)
 

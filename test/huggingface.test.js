@@ -7,13 +7,22 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("free hosting", () => {
-  it("points free deploys at Render Node, not paid Hugging Face Docker or Koyeb", () => {
+  it("documents GitHub Codespaces as the GitHub path and rejects GitHub Pages", () => {
+    const readme = readFileSync(path.join(root, "README.md"), "utf8");
+    const devcontainer = readFileSync(
+      path.join(root, ".devcontainer/devcontainer.json"),
+      "utf8",
+    );
+    assert.match(readme, /codespaces\.new\/Z3PH1RUS\/Incog/);
+    assert.match(readme, /GitHub Pages \(`\*\.github\.io`\) cannot host Incog/);
+    assert.match(devcontainer, /javascript-node:22/);
+    assert.match(devcontainer, /"forwardPorts": \[3000\]/);
+  });
+
+  it("still documents Render Node as an always-on free option", () => {
     const readme = readFileSync(path.join(root, "README.md"), "utf8");
     const blueprint = readFileSync(path.join(root, "render.yaml"), "utf8");
     assert.match(readme, /render\.com\/deploy\?repo=https:\/\/github\.com\/Z3PH1RUS\/Incog/);
-    assert.match(readme, /Runtime \*\*Node\*\*, instance \*\*Free\*\*/);
-    assert.match(readme, /joining Mistral/);
-    assert.match(readme, /Hugging Face \*\*PRO\*\*/);
     assert.match(blueprint, /runtime: node/);
     assert.match(blueprint, /plan: free/);
     assert.match(blueprint, /startCommand: npm start/);
