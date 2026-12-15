@@ -12,3 +12,5 @@ coverage/
 .vscode/
 *.swp
 .railway/
+.incog-node/
+.cache/
