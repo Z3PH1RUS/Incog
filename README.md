@@ -19,7 +19,7 @@ The **primary engine is [Ultraviolet](https://github.com/titaniumnetwork-dev/Ult
 
 This is a personal hop, not Tor and not an anonymity network.
 
-**Free host:** [Hugging Face Spaces](#hugging-face-spaces-public-url-free) (Docker). Railway’s old URL is down.
+**Free host:** [Koyeb](#koyeb-public-url-free) (Git buildpack, no Docker plan). Railway’s old URL is down. Hugging Face Docker Spaces need a paid Hugging Face plan.
 
 Want to host your own copy? One Node process is the whole product — see [Host it as its own website](#host-it-as-its-own-website). GitHub Pages cannot do this.
 
@@ -143,33 +143,24 @@ GitHub Pages, Cloudflare Pages, and typical Vercel/Netlify functions cannot run 
 
 Use a host that keeps a Node process up and passes WebSockets through.
 
-### Hugging Face Spaces (public URL, free)
+### Koyeb (public URL, free)
 
-[Create a Docker Space](https://huggingface.co/new-space?name=incog&sdk=docker) (free CPU is enough), then either:
+Hugging Face **Docker** Spaces require a paid Hugging Face plan. Koyeb’s free web service does not: it builds from Git with a **Node buildpack** (`npm start`), not a Docker Space.
 
-**A. Duplicate this repo into the Space**
+[![Deploy to Koyeb](https://www.koyeb.com/static/images/deploy/button.svg)](https://app.koyeb.com/deploy?name=incog&type=git&repository=github.com/Z3PH1RUS/Incog&branch=main&builder=buildpack&instance_type=free&run_command=npm%20start&env%5BNODE_ENV%5D=production&env%5BHOST%5D=0.0.0.0)
 
-1. SDK **Docker**, hardware **CPU basic**.
-2. In the Space **Files**, upload or push this GitHub repo (the root `Dockerfile` is the app).
-3. If the Space README is empty, paste [`huggingface/README.md`](./huggingface/README.md). The important line is `app_port: 3000` — Incog listens on 3000, not Hugging Face’s default 7860.
-4. Wait for the build (several minutes: `npm ci` inside Docker).
-5. Open the **direct** URL `https://<your-username>-incog.hf.space` (not the huggingface.co embed). Incog sends COOP/COEP headers, so the Hub iframe stays blank.
+1. Sign up at [koyeb.com](https://www.koyeb.com/) (free org, one free instance).
+2. Click the button (or **Create Web Service → GitHub → this repo → buildpack → Free instance**).
+3. Do **not** pick the Dockerfile builder unless you want to. Buildpack is enough.
+4. After deploy you get `https://incog-<org>-<hash>.koyeb.app`. `/health` should return `{"ok":true,...}`.
 
-**B. Push this GitHub repo to a Space**
+The free instance has 512 MB RAM and sleeps after **1 hour** with no traffic. The next visit wakes it. One free service per organization.
 
-```bash
-pip install huggingface_hub
-huggingface-cli login
-huggingface-cli repo create incog --type space --space_sdk docker
-git remote add hf https://huggingface.co/spaces/YOURUSER/incog
-git push hf main
-```
+Then point the Cloudflare Worker `ORIGIN` at that hostname (no `https://`) if you still want a `workers.dev` front door.
 
-The root `Dockerfile` and the `app_port: 3000` YAML at the top of this README are what Hugging Face needs.
+### Hugging Face Spaces (paid plan)
 
-Free CPU Spaces sleep when idle. The first visit after that can take about a minute. `/health` should return `{"ok":true,...}` when it is awake.
-
-After it is live, point the Cloudflare Worker `ORIGIN` at `<your-username>-incog.hf.space` (no `https://`) if you still want a `workers.dev` front door.
+Static Spaces are free but cannot run Incog. Gradio and Docker Spaces need Hugging Face **PRO** (or Team). If you already pay for that, use SDK **Docker**, `app_port: 3000`, and open `https://<user>-incog.hf.space` directly (not the Hub iframe). Paste [`huggingface/README.md`](./huggingface/README.md) as the Space README if it is empty.
 
 ### Render (public URL, free)
 
@@ -182,7 +173,7 @@ After it is live, point the Cloudflare Worker `ORIGIN` at `<your-username>-incog
 
 ### Railway
 
-The previous live URL `incog-production-591c.up.railway.app` now returns Railway’s `Application not found` (service gone or unpaid). Hugging Face is the free replacement.
+The previous live URL `incog-production-591c.up.railway.app` now returns Railway’s `Application not found` (service gone or unpaid). Koyeb is the free replacement.
 
 [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/template?repo=https://github.com/Z3PH1RUS/Incog)
 
@@ -190,7 +181,7 @@ Same app: `npm start`, health check `/health`. Deploys from `main` if you still 
 
 ### Custom domains (paused)
 
-Custom domains are optional. The free public URL is the Hugging Face Space (`*.hf.space`). FreeDNS/Dynu CNAMEs were parked after Railway’s train-404 / TXT-quota issues.
+Custom domains are optional. The free public URL is the Koyeb `*.koyeb.app` hostname. FreeDNS/Dynu CNAMEs were parked after Railway’s train-404 / TXT-quota issues.
 
 ### How nowgg.fun is run (reference)
 
@@ -211,9 +202,9 @@ INCOG_DOMAIN=incog.example.com docker compose up -d --build
 
 Point an A record at that machine. Caddy gets the certificate.
 
-### Cloudflare (in front of Hugging Face or Railway)
+### Cloudflare (in front of Koyeb or another Node host)
 
-Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Node process, so `/wisp/` browsing would fail. Keep Hugging Face (or another Node host) as the origin. Cloudflare is only the public URL.
+Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Node process, so `/wisp/` browsing would fail. Keep Koyeb (or another Node host) as the origin. Cloudflare is only the public URL.
 
 1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com).
 2. On a machine where you can log in (browser login):
@@ -224,7 +215,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-3. Wrangler prints a URL like `https://incog.<account>.workers.dev`. Point `ORIGIN` in `deploy/wrangler.toml` at your Hugging Face host (`<user>-incog.hf.space`) or another Node origin.
+3. Wrangler prints a URL like `https://incog.<account>.workers.dev`. Point `ORIGIN` in `deploy/wrangler.toml` at your Koyeb host (`incog-<org>-<hash>.koyeb.app`) or another Node origin.
 
 **Your own domain** (example: `incog.example.com`):
 
