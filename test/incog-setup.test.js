@@ -9,11 +9,12 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const script = path.join(root, "incog.py");
 
 describe("local PC setup script", () => {
-  it("installs Node from nodejs.org when needed, then npm ci and npm start", () => {
+  it("uses already-installed Node and does not download it", () => {
     const text = readFileSync(script, "utf8");
-    assert.match(text, /nodejs\.org\/dist/);
-    assert.match(text, /\[npm, "ci"\]/);
-    assert.match(text, /\[npm, "start"\]/);
+    assert.doesNotMatch(text, /nodejs\.org\/dist|http_download|install_portable_node/);
+    assert.match(text, /shutil\.which\("node"\)/);
+    assert.match(text, /npm_cmd\(npm, \["ci"\]/);
+    assert.match(text, /npm_cmd\(npm, \["start"\]\)/);
     assert.match(text, /HOST/);
     assert.match(text, /127\.0\.0\.1/);
   });
@@ -27,7 +28,7 @@ describe("local PC setup script", () => {
       return;
     }
     assert.equal(help.status, 0);
-    assert.match(help.stdout, /python incog\.py/);
+    assert.match(help.stdout, /already installed/);
     const compile = spawnSync("python3", ["-m", "py_compile", script], {
       encoding: "utf8",
       cwd: root,
