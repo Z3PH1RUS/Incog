@@ -1513,7 +1513,7 @@ def start_proxy() -> str | None:
             _cancel = cancel
             _server_error.clear()
 
-            def serve() -> None:
+            def run_server() -> None:
                 try:
                     serve(open_browser=False, cancel=cancel)
                 except SystemExit as exc:
@@ -1521,7 +1521,7 @@ def start_proxy() -> str | None:
                 except Exception as exc:
                     _server_error.append(str(exc))
 
-            thread = threading.Thread(target=serve, name="incog", daemon=True)
+            thread = threading.Thread(target=run_server, name="incog", daemon=True)
             _server_thread = thread
             thread.start()
     return _wait_for_proxy(thread, cancel)
