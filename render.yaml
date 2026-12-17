@@ -1,17 +1,15 @@
 services:
   - type: web
     name: incog
-    runtime: node
+    runtime: python
     plan: free
     repo: https://github.com/Z3PH1RUS/Incog
     branch: main
-    buildCommand: npm ci
-    startCommand: npm start
+    buildCommand: pip install -r requirements.txt
+    startCommand: python launch.py
     healthCheckPath: /health
     envVars:
-      - key: NODE_ENV
-        value: production
       - key: HOST
         value: 0.0.0.0
-      - key: NODE_VERSION
-        value: "22"
+      - key: PYTHON_VERSION
+        value: "3.12.8"

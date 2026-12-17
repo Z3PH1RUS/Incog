@@ -8,25 +8,21 @@ This is a personal hop, not Tor and not an anonymity network.
 
 **Live site:** [https://incog-production-591c.up.railway.app](https://incog-production-591c.up.railway.app)
 
-Want to host your own copy? One Node process is the whole product — see [Host it as its own website](#host-it-as-its-own-website). GitHub Pages cannot do this.
+Want to host your own copy? One Python process is the whole product — see [Host it as its own website](#host-it-as-its-own-website). GitHub Pages cannot do this.
 
 ## Quick start
 
+On Windows, double-click `SETUP.pyw` once, then `RUN.pyw`. SETUP installs Git. RUN keeps Incog in the notification area. Click the icon to open the browser.
+
+From a terminal:
+
 ```bash
-npm install
-npm run dev
+python launch.py
 ```
 
 Open [http://localhost:3000](http://localhost:3000) and submit `https://example.com`. You should see Example Domain through Ultraviolet (the default). Open **Settings**, choose **Scramjet**, and submit the URL again — same page, other rewriter.
 
-| Script | What it does |
-| --- | --- |
-| `npm run dev` | Start with file watching (`node --watch`) |
-| `npm start` | Production listen on `PORT` or `3000` |
-| `npm run build` | No-op — static frontend + vendored engine files |
-| `npm test` | URL helpers + engine asset checks |
-
-Requires **Node 18.18+**. Service workers need a secure context: `localhost` or HTTPS.
+Service workers need a secure context: `localhost` or HTTPS.
 
 ## Architecture
 
@@ -46,7 +42,7 @@ service worker (public/sw.js)
 BareMux SharedWorker  →  Epoxy transport  →  WebSocket /wisp/
    │
    ▼
-@mercuryworkshop/wisp-js  (Node upgrade handler)
+Python Wisp server (launch.py)
    TCP to the public destination
 ```
 
@@ -58,16 +54,14 @@ BareMux SharedWorker  →  Epoxy transport  →  WebSocket /wisp/
 | `@mercuryworkshop/scramjet` | Scramjet rewriter, WASM, controller/SW bundle |
 | `@mercuryworkshop/bare-mux` | Transport multiplexer (SharedWorker) |
 | `@mercuryworkshop/epoxy-transport` | Encrypted client transport over Wisp |
-| `@mercuryworkshop/wisp-js` | Maintained Wisp server (WebSocket upgrade) |
-| `express` | Static UI + vendor mounts |
 
-`wisp-server-node` is **not** used — it is deprecated. Incog uses `@mercuryworkshop/wisp-js`.
+`launch.py` downloads those browser files into `engines/` on first run. The Wisp tunnel is Python.
 
 ### How the server is wired
 
-`server/index.js` creates a Node HTTP server (not `app.listen`) so WebSocket upgrades can be handled:
+`launch.py` serves HTTP and accepts the WebSocket upgrade on the same port:
 
-- **HTTP** → Express: `public/`, `/uv/` (UV dist), `/scram/` (Scramjet dist), `/epoxy/`, `/baremux/`
+- **HTTP** → `public/`, `/uv/` (UV dist), `/scram/` (Scramjet dist), `/epoxy/`, `/baremux/`
 - **Upgrade** `/wisp/` → `wisp.routeRequest(...)`
 - Responses set `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (required by this SW / SharedWorker stack)
 - `/sw.js` is served with `Service-Worker-Allowed: /` so one worker can own both engine prefixes
@@ -106,7 +100,7 @@ Light privacy mode cannot fully strip scripts the way a toy HTML rewriter could 
 
 Incog is meant for **self-hosted, trusted use**. An open proxy on the public internet is a liability.
 
-Wisp (`@mercuryworkshop/wisp-js`) is configured with:
+The Python Wisp server is configured with:
 
 - `allow_private_ips: false`
 - `allow_loopback_ips: false`
@@ -124,11 +118,11 @@ Do not point Incog at systems you are not allowed to reach.
 
 ## Host it as its own website
 
-Incog **is** the proxy. One Node process serves the UI, Ultraviolet, Scramjet, and the Wisp WebSocket server. There is no extra backend to attach and no tunnel back to a laptop.
+Incog **is** the proxy. One Python process serves the UI, Ultraviolet, Scramjet, and the Wisp WebSocket server. There is no extra backend to attach and no tunnel back to a laptop.
 
 GitHub Pages, Cloudflare Pages, and typical Vercel/Netlify functions cannot run this. They have no long-lived process and they drop `/wisp/` upgrades. The UI would load; browsing would not.
 
-Use a host that keeps a Node process up and passes WebSockets through.
+Use a host that keeps a Python process up and passes WebSockets through.
 
 ### Render (public URL, free)
 
@@ -137,7 +131,7 @@ Use a host that keeps a Node process up and passes WebSockets through.
 1. Open the button (Render account + GitHub login; free web service is enough).
 2. After the first deploy you get a URL like `https://incog.onrender.com`. That origin runs the whole stack.
 
-`render.yaml` already sets `npm start`, `NODE_ENV=production`, and `/health`. Free instances sleep after ~15 minutes idle and take about a minute to wake.
+`render.yaml` already sets `python launch.py` and `/health`. Free instances sleep after ~15 minutes idle and take about a minute to wake.
 
 ### Railway
 
@@ -145,7 +139,7 @@ Live deployment: [https://incog-production-591c.up.railway.app](https://incog-pr
 
 [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/template?repo=https://github.com/Z3PH1RUS/Incog)
 
-Same app: `npm start`, health check `/health`. Deploys from `main`.
+Same app: `python launch.py`, health check `/health`. Deploys from `main`.
 
 ### Custom domains (paused)
 
@@ -160,7 +154,7 @@ The live product is the Railway URL above. FreeDNS/Dynu CNAMEs were parked after
 - Caddy terminates HTTPS (`via: 1.1 Caddy`) and reverse-proxies Express
 - Let’s Encrypt HTTP-01 on a **static IP** — no Railway CNAME/TXT
 
-Do **not** point Incog at Frogie’s IP. Copy the pattern: Cloudflare (or Caddy) owns HTTPS; the Node proxy sits behind it.
+Do **not** point Incog at Frogie’s IP. Copy the pattern: Cloudflare (or Caddy) owns HTTPS; the Python proxy sits behind it.
 
 **Same stack on a VPS** (`docker-compose.yml` + `deploy/Caddyfile`):
 
@@ -172,15 +166,15 @@ Point an A record at that machine. Caddy gets the certificate.
 
 ### Cloudflare (in front of Railway)
 
-Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Node process, so `/wisp/` browsing would fail. Keep Railway as the origin. Cloudflare is only the public URL.
+Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Python process, so `/wisp/` browsing would fail. Keep Railway as the origin. Cloudflare is only the public URL.
 
 1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com).
 2. On a machine where you can log in (browser login):
 
 ```bash
 cd deploy
-npx wrangler login
-npx wrangler deploy
+wrangler login
+wrangler deploy
 ```
 
 3. Wrangler prints a URL like `https://incog.<account>.workers.dev`. That is Incog on Cloudflare; it still proxies to `incog-production-591c.up.railway.app`.
@@ -200,10 +194,10 @@ docker build -t incog .
 docker run --rm -p 3000:3000 incog
 ```
 
-Or without Docker: `npm ci && npm start`. Listen address is `0.0.0.0` (`HOST`) and `PORT`. Forward WebSocket upgrades for `/wisp/`.
+Or without Docker: `python launch.py`. Listen address is `0.0.0.0` (`HOST`) and `PORT`. Forward WebSocket upgrades for `/wisp/`.
 
 ## License
 
 [MIT](./LICENSE) for Incog’s own code.
 
-Upstream: Ultraviolet is **GPL-3.0-or-later**; Scramjet is **MIT**; wisp-js is **LGPL-3.0-or-later**. Check those packages if you redistribute the full stack.
+Upstream: Ultraviolet is **GPL-3.0-or-later**; Scramjet is **MIT**. Check those packages if you redistribute the full stack.

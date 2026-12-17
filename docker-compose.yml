@@ -1,4 +1,4 @@
-# Frogie-style deploy: static IP + Caddy + Express.
+# Static IP + Caddy + the Python proxy.
 # 1. Point your domain's A record at this machine.
 # 2. INCOG_DOMAIN=incog.example.com docker compose up -d --build
 
@@ -8,7 +8,6 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: 3000
-      NODE_ENV: production
     restart: unless-stopped
     expose:
       - "3000"

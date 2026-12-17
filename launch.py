@@ -1,9 +1,9 @@
-"""Launch Incog locally without Node.
+"""Launch Incog locally.
 
 The first step is `winget install microsoft.git`. If the browser engine files
-are not already on disk, they are downloaded from the npm registry. The
-process then serves the Incog UI and a Wisp tunnel in Python. Ultraviolet,
-Scramjet, Epoxy, and BareMux stay in the browser. This file does not start Node.
+are not already on disk, they are downloaded. The process then serves the
+Incog UI and a Wisp tunnel in Python. Ultraviolet, Scramjet, Epoxy, and
+BareMux stay in the browser.
 """
 
 from __future__ import annotations
@@ -45,35 +45,35 @@ CNAME_TARGET = os.environ.get(
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 MOUNTS = (
-    ("/uv/", ROOT / "node_modules/@titaniumnetwork-dev/ultraviolet/dist"),
-    ("/epoxy/", ROOT / "node_modules/@mercuryworkshop/epoxy-transport/dist"),
-    ("/baremux/", ROOT / "node_modules/@mercuryworkshop/bare-mux/dist"),
-    ("/scram/", ROOT / "node_modules/@mercuryworkshop/scramjet/dist"),
+    ("/uv/", ROOT / "engines/@titaniumnetwork-dev/ultraviolet/dist"),
+    ("/epoxy/", ROOT / "engines/@mercuryworkshop/epoxy-transport/dist"),
+    ("/baremux/", ROOT / "engines/@mercuryworkshop/bare-mux/dist"),
+    ("/scram/", ROOT / "engines/@mercuryworkshop/scramjet/dist"),
 )
-# Published npm tarballs. Integrity values match package-lock.json.
+# Browser bundles. Integrity values are pinned here.
 ENGINE_PACKAGES = (
     (
         "https://registry.npmjs.org/@titaniumnetwork-dev/ultraviolet/-/ultraviolet-3.2.10.tgz",
         "sha512-Sf0Leb+NMEwFA8EQxCLW/wJW6TNR/EITBPKHadiq4DNOEbgXJdmIW8PKmsNkyOvAIN6o2peE86S6qxQt6ft1Ew==",
-        "node_modules/@titaniumnetwork-dev/ultraviolet",
+        "engines/@titaniumnetwork-dev/ultraviolet",
         "dist/uv.bundle.js",
     ),
     (
         "https://registry.npmjs.org/@mercuryworkshop/epoxy-transport/-/epoxy-transport-2.1.28.tgz",
         "sha512-lv/Kfdn37y8ZCXQaIT3Ebj4OSztBqeXdbR9rchbHQBKIw/fNSQJLGNBHV5ScXSzqt7NCwv8ZiZx7urRyk7Ua/Q==",
-        "node_modules/@mercuryworkshop/epoxy-transport",
+        "engines/@mercuryworkshop/epoxy-transport",
         "dist/index.mjs",
     ),
     (
         "https://registry.npmjs.org/@mercuryworkshop/bare-mux/-/bare-mux-2.1.9.tgz",
         "sha512-fiOqWm3VP0Bl8T+0l+qnb7ab9zO+PpKVbtJvOnMsefUv6kWIaoDtqyr9hd/t4gA8oBwgtyZVqIwO2J9nKY9ylw==",
-        "node_modules/@mercuryworkshop/bare-mux",
+        "engines/@mercuryworkshop/bare-mux",
         "dist/worker.js",
     ),
     (
         "https://registry.npmjs.org/@mercuryworkshop/scramjet/-/scramjet-1.1.0.tgz",
         "sha512-T/9GZqAQX42eYr/t6VGR2m9J4BtIuncRkANo8hBVTGskrr522yuhaADhSu+65DYlhUyQnLUjDikuNYzlgv0Ejw==",
-        "node_modules/@mercuryworkshop/scramjet",
+        "engines/@mercuryworkshop/scramjet",
         "dist/scramjet.wasm.wasm",
     ),
 )
@@ -938,7 +938,7 @@ def engine_stamp() -> str:
 
 
 def fetch_engines() -> None:
-    stamp_path = ROOT / "node_modules" / ".incog-engine-stamp"
+    stamp_path = ROOT / "engines" / ".incog-engine-stamp"
     current = engine_stamp()
     saved = stamp_path.read_text(encoding="utf-8") if stamp_path.is_file() else ""
     markers_ready = all(
@@ -1010,7 +1010,7 @@ def serve(host: str = HOST, port: int = PORT, open_browser: bool = True) -> None
     url = local_url(host, port)
     log(f"Incog ready at {url}")
     log("Engines: Ultraviolet + Scramjet over Wisp/Epoxy")
-    log("Runtime: Python. Node is not running this proxy.")
+    log("Runtime: Python.")
     if open_browser:
         log("Leave this window open. Closing it stops Incog.")
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
