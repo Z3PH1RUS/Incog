@@ -6,7 +6,6 @@ const CLOAK_KEY = "incog.cloak.v1";
 const MAX_HISTORY = 8;
 const DEFAULT_TITLE = "Incog — private proxy";
 const DEFAULT_ICON = "/favicon.png";
-const DEFAULT_HOME = "https://duckduckgo.com/";
 
 const DEFAULTS = {
   engine: "ultraviolet",
@@ -335,11 +334,14 @@ function keepChrome() {
 }
 
 function setBrowseMode(on) {
-  document.body.classList.toggle("is-browse", on);
-  emptyState.hidden = on;
-  browse.hidden = !on;
+  const ntp = !activeTab()?.url;
+  const chrome = Boolean(on) || ntp;
+  document.body.classList.toggle("is-browse", chrome);
+  document.body.classList.toggle("is-ntp", ntp);
+  emptyState.hidden = chrome && !ntp;
+  browse.hidden = !on || ntp;
   for (const tab of tabs) {
-    tab.iframe.hidden = !on || tab.id !== activeId;
+    tab.iframe.hidden = ntp || !on || tab.id !== activeId;
   }
 }
 
@@ -368,13 +370,9 @@ function makeIframe() {
   return iframe;
 }
 
-function homeUrl() {
-  return settings.homepage || DEFAULT_HOME;
-}
-
-async function openFreshTab() {
+function openFreshTab() {
   createTab();
-  await openUrl(homeUrl());
+  showActiveTab();
 }
 
 function createTab({ focus = true } = {}) {
@@ -458,10 +456,10 @@ function encodeUv(url) {
 }
 
 async function navigateTab(tab, url, { record = true } = {}) {
-  setBrowseMode(true);
-  progress.hidden = false;
   tab.url = url;
   tab.title = tabTitle(url);
+  setBrowseMode(true);
+  progress.hidden = false;
   if (record) {
     tab.stack = tab.stack.slice(0, tab.index + 1);
     tab.stack.push(url);
@@ -812,12 +810,10 @@ document.getElementById("brand").addEventListener("click", (event) => {
   goHome();
 });
 
-document.getElementById("new-tab").addEventListener("click", () => {
-  openFreshTab();
-});
-
-document.getElementById("clear-session").addEventListener("click", () => {
-  clearSession();
+document.getElementById("shortcuts").addEventListener("click", (event) => {
+  const shortcut = event.target.closest("[data-url]");
+  if (!shortcut) return;
+  openUrl(shortcut.dataset.url);
 });
 
 document.getElementById("clear-history").addEventListener("click", () => {

@@ -173,11 +173,9 @@ a.ghost { display: inline-flex; align-items: center; }
 .hero-block {
   width: min(760px, calc(100% - 40px));
   margin: 0 auto;
-  padding: 36px 0 18px;
+  padding: 22px 0 8px;
   text-align: center;
 }
-
-body:not(.is-browse) .tab-strip { display: none; }
 
 body.is-browse .topbar {
   padding: 8px 12px;
@@ -185,8 +183,6 @@ body.is-browse .topbar {
 
 body.is-browse .engine-pill,
 body.is-browse .wordmark,
-body.is-browse .hero-copy,
-body.is-browse .quick-actions,
 body.is-browse .go {
   display: none;
 }
@@ -345,20 +341,20 @@ h1 em { font-style: normal; color: var(--accent); }
 
 .tab {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   flex: 0 1 220px;
-  max-width: 260px;
-  min-width: 140px;
-  height: 40px;
-  padding: 0 30px;
+  max-width: 240px;
+  min-width: 120px;
+  height: 34px;
+  padding: 0;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 12px 12px 0 0;
+  border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
   pointer-events: auto;
   user-select: none;
@@ -377,11 +373,12 @@ h1 em { font-style: normal; color: var(--accent); }
 }
 
 .tab-label {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
+  position: absolute;
+  top: 0;
+  right: 28px;
+  bottom: 0;
+  left: 28px;
   display: block;
-  line-height: 40px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -390,7 +387,7 @@ h1 em { font-style: normal; color: var(--accent); }
   color: inherit;
   padding: 0;
   font: inherit;
-  cursor: pointer;
+  line-height: 34px;
   text-align: center;
   pointer-events: none;
 }
@@ -413,6 +410,10 @@ h1 em { font-style: normal; color: var(--accent); }
   z-index: 1;
 }
 
+.tab:not(.is-active) .tab-close { opacity: 0; }
+.tab:hover .tab-close,
+.tab:focus-within .tab-close { opacity: 1; }
+
 .tab-close:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 
 .tab-new {
@@ -432,11 +433,82 @@ h1 em { font-style: normal; color: var(--accent); }
 
 .tab-new:hover { color: var(--text); }
 
-.quick-actions {
+.shortcuts {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 8px 18px;
+  width: min(640px, calc(100% - 32px));
+  margin: 48px auto 12px;
+  padding: 0;
+}
+
+body.is-browse:not(.is-ntp) .shortcuts { display: none; }
+
+body.is-browse.is-ntp .hero-block {
+  background: transparent;
+  border-bottom: 0;
+}
+
+body.is-browse.is-ntp .tab-strip,
+body.is-browse.is-ntp .launch {
+  background: var(--bg-bar);
+}
+
+body.is-browse.is-ntp .launch {
+  border-bottom: 1px solid var(--line);
+}
+
+body.is-browse.is-ntp .shortcuts {
+  margin-top: 56px;
+}
+
+.shortcut {
+  width: 84px;
+  display: grid;
+  justify-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin: 0;
+  padding: 8px 4px 6px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.shortcut:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+
+.shortcut-mark {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--text);
+}
+
+.shortcut-mark svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.shortcut:hover .shortcut-mark {
+  border-color: var(--line-strong);
+}
+
+.shortcut-name {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.2;
 }
 
 .main-area {
