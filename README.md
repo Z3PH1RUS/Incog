@@ -1,3 +1,16 @@
+---
+title: Incog
+emoji: 🕶️
+colorFrom: gray
+colorTo: black
+sdk: docker
+app_port: 3000
+pinned: false
+license: mit
+short_description: Private Ultraviolet + Scramjet web proxy
+fullWidth: true
+---
+
 # Incog
 
 Incog is a privacy-oriented web proxy with an incognito-mode look: matte black, charcoal surfaces, and a grey accent. You type a URL; Incog opens it through a real interception proxy so the destination sees this host instead of your browser.
@@ -6,7 +19,7 @@ The **primary engine is [Ultraviolet](https://github.com/titaniumnetwork-dev/Ult
 
 This is a personal hop, not Tor and not an anonymity network.
 
-**Live site:** [https://incog-production-591c.up.railway.app](https://incog-production-591c.up.railway.app)
+**Free host:** [GitHub Codespaces](#github-codespaces-runs-on-github) if other PaaS accounts are suspended. [Render](#render-public-url-free) if you still have a Render login. GitHub Pages (`github.io`) cannot run this. Railway is down. Hugging Face Docker and new Koyeb signups are paid.
 
 Want to host your own copy? One Node process is the whole product — see [Host it as its own website](#host-it-as-its-own-website). GitHub Pages cannot do this.
 
@@ -130,26 +143,61 @@ GitHub Pages, Cloudflare Pages, and typical Vercel/Netlify functions cannot run 
 
 Use a host that keeps a Node process up and passes WebSockets through.
 
+### GitHub Codespaces (runs on GitHub)
+
+**GitHub Pages (`*.github.io`) cannot host Incog.** Pages only serves files. There is no Node process and `/wisp/` never upgrades, even if you put Cloudflare in front of the github.io URL.
+
+If Railway / Render / Hugging Face / Koyeb accounts are suspended, use **Codespaces** — that is still GitHub, and it runs the real Node server.
+
+[![Open in GitHub Codespaces](https://img.shields.io/badge/Open_in-GitHub_Codespaces-24292f?logo=github)](https://codespaces.new/Z3PH1RUS/Incog?quickstart=1)
+
+1. On the repo: **Code → Codespaces → Create codespace on main**.
+2. Wait for `npm ci` (the [devcontainer](./.devcontainer/devcontainer.json) does this).
+3. In the terminal: `npm start`.
+4. Open the **Ports** tab, find port **3000**, set visibility to **Public**, copy the forwarded HTTPS URL.
+5. Open that URL. `/health` should return `{"ok":true,...}`.
+
+Included on a personal GitHub Free account: 120 core-hours/month. The codespace sleeps when you stop it; a public port goes private again after a restart, so set Public each time.
+
+This is a personal hop, not a 24/7 public site. For an always-on URL use Render if that account still works.
+
 ### Render (public URL, free)
+
+This is the $0 path. Render runs **native Node** from GitHub — not Hugging Face Docker, not Koyeb, no credit card.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Z3PH1RUS/Incog)
 
-1. Open the button (Render account + GitHub login; free web service is enough).
-2. After the first deploy you get a URL like `https://incog.onrender.com`. That origin runs the whole stack.
+**Or by hand:**
 
-`render.yaml` already sets `npm start`, `NODE_ENV=production`, and `/health`. Free instances sleep after ~15 minutes idle and take about a minute to wake.
+1. Sign up at [dashboard.render.com](https://dashboard.render.com/register) with GitHub.
+2. **New → Web Service** → this repo (`Z3PH1RUS/Incog`) → branch `main`.
+3. Runtime **Node**, instance **Free**. Do **not** pick Docker.
+4. Build `npm ci`, start `npm start`. `render.yaml` already has these plus `HOST=0.0.0.0` and `/health`.
+5. Deploy. You get `https://incog-xxxx.onrender.com`. Open `/health` — it should return `{"ok":true,...}`.
+
+Free web services sleep after **15 minutes** idle and take about a minute to wake. 750 instance-hours/month.
+
+Then point the Cloudflare Worker `ORIGIN` at that hostname (no `https://`) if you still want a `workers.dev` front door.
+
+### Hugging Face Spaces (paid plan)
+
+Static Spaces are free but cannot run Incog. Gradio and Docker Spaces need Hugging Face **PRO** (or Team). If you already pay for that, use SDK **Docker**, `app_port: 3000`, and open `https://<user>-incog.hf.space` directly (not the Hub iframe). Paste [`huggingface/README.md`](./huggingface/README.md) as the Space README if it is empty.
+
+### Koyeb (joining Mistral — not for new free accounts)
+
+Koyeb’s dashboard now shows “joining Mistral.” New signups need a paid plan. Existing Starter orgs may still run a service; do not start here if you are a new user.
 
 ### Railway
 
-Live deployment: [https://incog-production-591c.up.railway.app](https://incog-production-591c.up.railway.app)
+The previous live URL `incog-production-591c.up.railway.app` now returns Railway’s `Application not found` (service gone or unpaid). Render is the free replacement.
 
 [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/template?repo=https://github.com/Z3PH1RUS/Incog)
 
-Same app: `npm start`, health check `/health`. Deploys from `main`.
+Same app: `npm start`, health check `/health`. Deploys from `main` if you still have a paid/trial project.
 
 ### Custom domains (paused)
 
-The live product is the Railway URL above. FreeDNS/Dynu CNAMEs were parked after Railway’s train-404 / TXT-quota issues.
+Custom domains are optional. The free public URL is the Render `*.onrender.com` hostname. FreeDNS/Dynu CNAMEs were parked after Railway’s train-404 / TXT-quota issues.
 
 ### How nowgg.fun is run (reference)
 
@@ -170,9 +218,9 @@ INCOG_DOMAIN=incog.example.com docker compose up -d --build
 
 Point an A record at that machine. Caddy gets the certificate.
 
-### Cloudflare (in front of Railway)
+### Cloudflare (in front of Render or another Node host)
 
-Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Node process, so `/wisp/` browsing would fail. Keep Railway as the origin. Cloudflare is only the public URL.
+Incog cannot run **on** Cloudflare Pages or a Worker as the app. Those have no long-lived Node process, so `/wisp/` browsing would fail. Keep Render (or another Node host) as the origin. Cloudflare is only the public URL.
 
 1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com).
 2. On a machine where you can log in (browser login):
@@ -183,7 +231,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-3. Wrangler prints a URL like `https://incog.<account>.workers.dev`. That is Incog on Cloudflare; it still proxies to `incog-production-591c.up.railway.app`.
+3. Wrangler prints a URL like `https://incog.<account>.workers.dev`. Point `ORIGIN` in `deploy/wrangler.toml` at your Render host (`incog-xxxx.onrender.com`) or another Node origin.
 
 **Your own domain** (example: `incog.example.com`):
 
