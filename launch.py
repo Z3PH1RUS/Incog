@@ -930,17 +930,42 @@ def extract_npm_tarball(data: bytes, destination: Path) -> None:
             target.write_bytes(source.read())
 
 
+def engine_stamp() -> str:
+    return "\n".join(
+        f"{folder} {integrity} {marker}"
+        for _url, integrity, folder, marker in ENGINE_PACKAGES
+    )
+
+
 def fetch_engines() -> None:
+    stamp_path = ROOT / "node_modules" / ".incog-engine-stamp"
+    current = engine_stamp()
+    saved = stamp_path.read_text(encoding="utf-8") if stamp_path.is_file() else ""
+    markers_ready = all(
+        (ROOT / folder / marker).is_file()
+        for _url, _integrity, folder, marker in ENGINE_PACKAGES
+    )
+    if markers_ready and saved == current:
+        return
+    if markers_ready and not saved:
+        stamp_path.parent.mkdir(parents=True, exist_ok=True)
+        stamp_path.write_text(current, encoding="utf-8")
+        return
+    refresh_all = bool(saved) and saved != current
     for url, integrity, folder, marker in ENGINE_PACKAGES:
         destination = ROOT / folder
-        if (destination / marker).is_file():
+        if not refresh_all and (destination / marker).is_file():
             continue
+        if refresh_all and destination.exists():
+            shutil.rmtree(destination)
         log(f"Downloading {url}")
         payload = download_bytes(url)
         expected = integrity.split("-", 1)[1]
         if sha512_b64(payload) != expected:
             raise SystemExit(f"Integrity check failed for {url}")
         extract_npm_tarball(payload, destination)
+    stamp_path.parent.mkdir(parents=True, exist_ok=True)
+    stamp_path.write_text(current, encoding="utf-8")
 
 
 def ensure_assets() -> None:

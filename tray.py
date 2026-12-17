@@ -1,13 +1,15 @@
 """Windows notification-area icon for the Python Incog proxy.
 
 Double-click RUN.pyw. Left-click or Launch opens the browser.
-Right-click Close stops the proxy and removes the icon.
+Right-click Update replaces this folder with the latest GitHub copy of the
+same branch. Right-click Close stops the proxy and removes the icon.
 """
 
 from __future__ import annotations
 
 import ctypes
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -52,7 +54,8 @@ ERROR_ALREADY_EXISTS = 183
 MB_ICONINFORMATION = 0x40
 MB_ICONWARNING = 0x30
 ID_LAUNCH = 1
-ID_CLOSE = 2
+ID_UPDATE = 2
+ID_CLOSE = 3
 MUTEX_NAME = "Local\\IncogTray"
 
 
@@ -172,6 +175,8 @@ kernel32.CreateMutexW.restype = wintypes.HANDLE
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = wintypes.HINSTANCE
 kernel32.SetLastError.argtypes = [wintypes.DWORD]
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+kernel32.CloseHandle.restype = wintypes.BOOL
 
 _proc_ref: WNDPROC | None = None
 _mutex = None
@@ -249,9 +254,123 @@ def open_site() -> None:
     webbrowser.open(launch.local_url())
 
 
+def find_git() -> Path | None:
+    found = shutil.which("git")
+    candidates = []
+    if found:
+        candidates.append(Path(found))
+    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+    program_files_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    candidates.extend(
+        [
+            Path(program_files) / "Git" / "cmd" / "git.exe",
+            Path(program_files_x86) / "Git" / "cmd" / "git.exe",
+            Path(local_app) / "Programs" / "Git" / "cmd" / "git.exe",
+        ]
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+class UpdateResult:
+    def __init__(self, ok: bool, changed: bool, text: str) -> None:
+        self.ok = ok
+        self.changed = changed
+        self.text = text
+
+
+def update_repository(root: Path) -> UpdateResult:
+    """Make this folder match its branch on GitHub.
+
+    New tracked files are added and existing tracked files are replaced.
+    The folder stays where it is. Downloaded engine files are left in place.
+    """
+    git_exe = find_git()
+    if git_exe is None:
+        return UpdateResult(False, False, "Git is not installed. Double-click SETUP first.")
+    if not (root / ".git").exists():
+        return UpdateResult(
+            False,
+            False,
+            "This folder is not a Git checkout, so it cannot be updated in place.",
+        )
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [str(git_exe), "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
+        )
+
+    branch = run("rev-parse", "--abbrev-ref", "HEAD")
+    if branch.returncode != 0:
+        return UpdateResult(False, False, "Could not read this folder's Git branch.")
+    name = branch.stdout.strip()
+    if not name or name == "HEAD":
+        return UpdateResult(False, False, "This folder is not on a branch, so it cannot be updated.")
+
+    fetched = run("fetch", "origin", name)
+    if fetched.returncode != 0:
+        detail = (fetched.stderr or fetched.stdout).strip()
+        return UpdateResult(False, False, "Could not reach GitHub.\n" + detail[-400:])
+
+    remote = run("rev-parse", "--verify", f"origin/{name}")
+    if remote.returncode != 0:
+        return UpdateResult(False, False, f"GitHub has no branch named {name}.")
+    local = run("rev-parse", "HEAD")
+    if local.returncode != 0:
+        return UpdateResult(False, False, "Could not read the current version.")
+    if local.stdout.strip() == remote.stdout.strip():
+        return UpdateResult(True, False, "This folder already matches the latest version on GitHub.")
+
+    reset = run("reset", "--hard", f"origin/{name}")
+    if reset.returncode != 0:
+        detail = (reset.stderr or reset.stdout).strip()
+        return UpdateResult(False, False, "Could not update this folder.\n" + detail[-400:])
+    run("branch", f"--set-upstream-to=origin/{name}", name)
+    return UpdateResult(
+        True,
+        True,
+        "Updated this folder to the latest version on GitHub. New files were added and existing files were replaced.",
+    )
+
+
+def restart_tray() -> None:
+    pythonw = Path(sys.executable)
+    if pythonw.name.lower() == "python.exe":
+        candidate = pythonw.with_name("pythonw.exe")
+        if candidate.is_file():
+            pythonw = candidate
+    env = os.environ.copy()
+    env["INCOG_RESTART"] = "1"
+    subprocess.Popen(
+        [str(pythonw), str(launch.ROOT / "RUN.pyw")],
+        cwd=str(launch.ROOT),
+        env=env,
+        close_fds=True,
+    )
+
+
+def apply_update(hwnd: wintypes.HWND) -> None:
+    result = update_repository(launch.ROOT)
+    message(result.text, warning=not result.ok)
+    if result.ok and result.changed:
+        restart_tray()
+        user32.DestroyWindow(hwnd)
+
+
 def show_menu(hwnd: wintypes.HWND) -> None:
     menu = user32.CreatePopupMenu()
     user32.AppendMenuW(menu, MF_STRING, ID_LAUNCH, "Launch")
+    user32.AppendMenuW(menu, MF_STRING, ID_UPDATE, "Update")
     user32.AppendMenuW(menu, MF_STRING, ID_CLOSE, "Close")
     point = wintypes.POINT()
     user32.GetCursorPos(ctypes.byref(point))
@@ -270,6 +389,8 @@ def show_menu(hwnd: wintypes.HWND) -> None:
     user32.DestroyMenu(menu)
     if command == ID_LAUNCH:
         open_site()
+    elif command == ID_UPDATE:
+        apply_update(hwnd)
     elif command == ID_CLOSE:
         user32.DestroyWindow(hwnd)
 
@@ -318,12 +439,22 @@ def run_message_loop(icon: wintypes.HICON) -> None:
         user32.DispatchMessageW(ctypes.byref(message_box))
 
 
-def claim_mutex() -> bool:
+def claim_mutex(wait_seconds: float = 0) -> bool:
     """Return False when a tray icon is already running."""
     global _mutex
-    kernel32.SetLastError(0)
-    _mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
-    return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
+    deadline = time.time() + wait_seconds
+    while True:
+        kernel32.SetLastError(0)
+        handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+        already_running = ctypes.get_last_error() == ERROR_ALREADY_EXISTS
+        if handle and not already_running:
+            _mutex = handle
+            return True
+        if handle:
+            kernel32.CloseHandle(handle)
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.2)
 
 
 def setup_main() -> None:
@@ -335,7 +466,8 @@ def setup_main() -> None:
 def run_main() -> None:
     global _icon
     ensure_no_console()
-    if not claim_mutex():
+    wait = 15 if os.environ.get("INCOG_RESTART") == "1" else 0
+    if not claim_mutex(wait):
         open_site()
         return
     failure: list[str] = []

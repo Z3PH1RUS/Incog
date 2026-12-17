@@ -1,7 +1,8 @@
 """Put Incog in the notification area. No command window.
 
 Left-click the icon, or right-click and choose Launch, to open the browser.
-Right-click and choose Close to stop Incog and remove the icon.
+Right-click Update to bring this folder in line with GitHub.
+Right-click Close to stop Incog and remove the icon.
 """
 
 import sys
