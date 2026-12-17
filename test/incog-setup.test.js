@@ -12,6 +12,8 @@ describe("local PC setup script", () => {
   it("uses already-installed Node and does not download it", () => {
     const text = readFileSync(script, "utf8");
     assert.doesNotMatch(text, /nodejs\.org\/dist|http_download|install_portable_node/);
+    assert.match(text, /find_node_npm/);
+    assert.match(text, /Program Files.*nodejs/);
     assert.match(text, /shutil\.which\("node"\)/);
     assert.match(text, /npm_cmd\(npm, \["ci"\]/);
     assert.match(text, /npm_cmd\(npm, \["start"\]\)/);
@@ -30,6 +32,11 @@ describe("local PC setup script", () => {
     assert.match(launcher, /already_running/);
     assert.doesNotMatch(run, /ensure_git|winget|Git\.Git|git clone/);
     assert.doesNotMatch(run, /npm ci|npm_ci/);
+    const updater = readFileSync(path.join(root, "UPDATE.pyw"), "utf8");
+    assert.match(updater, /incog\.update_main/);
+    assert.doesNotMatch(updater, /winget|Git\.Git/);
+    assert.match(launcher, /def update_main/);
+    assert.match(launcher, /ensure_git_repo/);
   });
 
   it("RUN hides the console and uses a tray icon with Launch and Close", () => {
@@ -63,7 +70,12 @@ describe("local PC setup script", () => {
     }
     assert.equal(help.status, 0);
     assert.match(help.stdout, /already installed/);
-    for (const file of [script, path.join(root, "SETUP.pyw"), path.join(root, "RUN.pyw")]) {
+    for (const file of [
+      script,
+      path.join(root, "SETUP.pyw"),
+      path.join(root, "RUN.pyw"),
+      path.join(root, "UPDATE.pyw"),
+    ]) {
       const compile = spawnSync("python3", ["-m", "py_compile", file], {
         encoding: "utf8",
         cwd: root,

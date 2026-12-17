@@ -6,11 +6,14 @@ Runs npm ci, then npm start.
 
     python incog.py
 
-Update in this folder (same as tray right-click Update):
+Update from the Incog folder (the one that contains RUN.pyw), not your user folder:
 
+    cd /d "C:\\path\\to\\Incog"
     git fetch https://github.com/Z3PH1RUS/Incog.git main
     git reset --hard FETCH_HEAD
     npm ci
+
+Or double-click UPDATE.pyw in that folder (same as tray right-click Update).
 
 Flags:
     --no-browser    Do not open a browser
@@ -153,6 +156,14 @@ def git_bin() -> str | None:
     return None
 
 
+def ensure_git_repo() -> None:
+    git = git_bin()
+    if not git or (ROOT / ".git").exists():
+        return
+    git_run(git, ["init"])
+    git_run(git, ["remote", "add", "origin", GITHUB_REPO])
+
+
 def ensure_git() -> None:
     if git_bin():
         log("Git is already installed")
@@ -186,11 +197,42 @@ def already_running(port: int) -> bool:
         return False
 
 
-def resolve_node() -> tuple[str, str]:
-    node = shutil.which("node")
+def prepend_path(folder: Path) -> None:
+    if not folder.is_dir():
+        return
+    os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+
+
+def find_node_npm() -> tuple[str | None, str | None]:
+    node = shutil.which("node") or shutil.which("node.exe")
     npm = shutil.which("npm") or shutil.which("npm.cmd")
+    if node and npm:
+        prepend_path(Path(node).parent)
+        return node, npm
+    folders = [
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs",
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "nodejs",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs",
+        Path(os.environ.get("NVM_SYMLINK", r"C:\Program Files\nodejs")),
+    ]
+    for folder in folders:
+        cand_node = folder / "node.exe"
+        cand_npm = folder / "npm.cmd"
+        if cand_node.is_file():
+            node = node or str(cand_node)
+            prepend_path(folder)
+        if cand_npm.is_file():
+            npm = npm or str(cand_npm)
+    if node and not npm:
+        prepend_path(Path(node).parent)
+        npm = shutil.which("npm") or shutil.which("npm.cmd")
+    return node, npm
+
+
+def resolve_node() -> tuple[str, str]:
+    node, npm = find_node_npm()
     if not node or not npm:
-        die("Node.js was not found on PATH. Install Node 18.18+ yourself, then retry.")
+        die("Node.js was not found. Install Node 18.18+, then retry. You do not need to use Command Prompt.")
     version = parse_node_version(run_capture([node, "-v"]))
     if not version or version < MIN_NODE:
         found = run_capture([node, "-v"]) or "unknown"
@@ -794,12 +836,40 @@ def setup_main() -> None:
         splash.update()
     try:
         ensure_git()
+        ensure_git_repo()
         _node, npm = resolve_node()
         npm_ci(npm, skip=False)
     finally:
         if splash is not None:
             splash.destroy()
     alert("Incog", "Setup finished. Double-click RUN.pyw to start.")
+
+
+def update_main() -> None:
+    ensure_repo()
+    splash = None
+    if GUI:
+        import tkinter as tk
+
+        splash = tk.Tk()
+        splash.title("Incog")
+        splash.resizable(False, False)
+        splash.attributes("-topmost", True)
+        tk.Label(splash, text="Updating from GitHub…", padx=24, pady=18).pack()
+        splash.update()
+    try:
+        if not git_bin():
+            die("Git is missing. Double-click SETUP.pyw once, then try Update again.")
+        ok, changed, message = update_from_github()
+        if not ok:
+            die(message)
+        if changed or not (ROOT / "node_modules").is_dir():
+            _node, npm = resolve_node()
+            npm_ci(npm, skip=False, fatal=True)
+    finally:
+        if splash is not None:
+            splash.destroy()
+    alert("Incog", message + "\nDouble-click RUN.pyw if Incog is not already running.")
 
 
 def run_main(port: int = 3000, no_browser: bool = False) -> None:
