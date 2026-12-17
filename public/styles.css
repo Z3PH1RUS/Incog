@@ -344,14 +344,15 @@ h1 em { font-style: normal; color: var(--accent); }
 }
 
 .tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
   flex: 0 1 220px;
   max-width: 260px;
   min-width: 140px;
   height: 40px;
-  padding: 0 8px 0 14px;
+  padding: 0 30px;
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 12px 12px 0 0;
@@ -390,11 +391,15 @@ h1 em { font-style: normal; color: var(--accent); }
   padding: 0;
   font: inherit;
   cursor: pointer;
-  text-align: left;
+  text-align: center;
   pointer-events: none;
 }
 
 .tab-close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
   width: 22px;
   height: 22px;
   border: 0;

@@ -6,6 +6,7 @@ const CLOAK_KEY = "incog.cloak.v1";
 const MAX_HISTORY = 8;
 const DEFAULT_TITLE = "Incog — private proxy";
 const DEFAULT_ICON = "/favicon.png";
+const DEFAULT_HOME = "https://duckduckgo.com/";
 
 const DEFAULTS = {
   engine: "ultraviolet",
@@ -55,6 +56,7 @@ function loadSettings() {
   try {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
     const merged = { ...DEFAULTS, ...parsed };
+    if (!parsed.searchPinned) merged.searchEngine = "duckduckgo";
     if (!("autoCloak" in parsed)) {
       try {
         if (JSON.parse(localStorage.getItem(CLOAK_KEY) || "null")?.title) merged.autoCloak = true;
@@ -299,7 +301,7 @@ tabStrip.addEventListener("pointerdown", (event) => {
   }
   if (event.target.closest(".tab-new")) {
     event.preventDefault();
-    createTab();
+    openFreshTab();
     return;
   }
   const tabEl = event.target.closest("[data-tab-id]");
@@ -364,6 +366,15 @@ function makeIframe() {
   iframe.addEventListener("load", () => onFrameLoad(iframe));
   framesEl.append(iframe);
   return iframe;
+}
+
+function homeUrl() {
+  return settings.homepage || DEFAULT_HOME;
+}
+
+async function openFreshTab() {
+  createTab();
+  await openUrl(homeUrl());
 }
 
 function createTab({ focus = true } = {}) {
@@ -802,7 +813,7 @@ document.getElementById("brand").addEventListener("click", (event) => {
 });
 
 document.getElementById("new-tab").addEventListener("click", () => {
-  createTab();
+  openFreshTab();
 });
 
 document.getElementById("clear-session").addEventListener("click", () => {
@@ -845,7 +856,7 @@ document.addEventListener("keydown", (event) => {
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "t") {
     event.preventDefault();
-    createTab();
+    openFreshTab();
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "w" && tabs.length) {
     event.preventDefault();
@@ -873,6 +884,7 @@ for (const radio of document.querySelectorAll('input[name="engine"]')) {
 
 document.getElementById("setting-search").addEventListener("change", (event) => {
   settings.searchEngine = event.target.value;
+  settings.searchPinned = true;
   saveSettings();
 });
 document.getElementById("setting-theme").addEventListener("change", (event) => {
