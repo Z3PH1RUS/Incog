@@ -222,7 +222,7 @@ button, .go, select, input {
 }
 
 .main-area,
-.shortcuts { zoom: var(--page-zoom, 1); }
+.home { zoom: var(--page-zoom, 1); }
 a.ghost { display: inline-flex; align-items: center; }
 .icon-btn:hover, .ghost:hover, .text-btn:hover { color: var(--text); }
 
@@ -546,22 +546,89 @@ h1 em { font-style: normal; color: var(--accent); }
 
 body:not(.is-ntp) .shortcuts { display: none; }
 
+.home-mark {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 0 0 22px;
+  color: var(--text);
+}
+
+.home-mark img { width: 56px; height: 56px; }
+
+.home-mark span {
+  font-size: clamp(2rem, 4vw, 2.6rem);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
+body.is-browse:not(.is-ntp) .home { display: contents; }
+
 body.is-browse.is-ntp .hero-block {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-bottom: 0;
+  text-align: center;
+}
+
+body.is-browse.is-ntp .tab-strip {
+  background: var(--bg-bar);
+  border-bottom: 1px solid var(--line);
+}
+
+body.is-browse.is-ntp .home {
+  width: min(880px, calc(100% - 32px));
+  margin: 9vh auto 0;
+}
+
+body.is-browse.is-ntp .home-mark { display: flex; }
+
+body.is-browse.is-ntp .omnibox {
+  padding: 0;
   background: transparent;
   border-bottom: 0;
 }
 
-body.is-browse.is-ntp .tab-strip,
-body.is-browse.is-ntp .omnibox {
-  background: var(--bg-bar);
+body.is-browse.is-ntp .bar {
+  border-radius: 999px;
+  padding: 4px 8px 4px 18px;
+  background: var(--bg-elev);
+  box-shadow: none;
 }
 
-body.is-browse.is-ntp .omnibox {
-  border-bottom: 1px solid var(--line);
+body.is-browse.is-ntp .bar input {
+  height: 48px;
+  font-size: 16px;
 }
+
+body.is-browse.is-ntp .nav-btn,
+body.is-browse.is-ntp .lock,
+body.is-browse.is-ntp .go { display: none; }
 
 body.is-browse.is-ntp .shortcuts {
-  margin-top: 56px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  width: 100%;
+  max-width: none;
+  margin: 28px auto 0;
+}
+
+body.is-browse.is-ntp .shortcut { width: 88px; }
+
+body.is-browse.is-ntp .shortcut-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+}
+
+body.is-browse.is-ntp .shortcut-mark svg {
+  width: 26px;
+  height: 26px;
 }
 
 .shortcut {
@@ -632,39 +699,14 @@ body.is-welcome .quick-actions {
   min-height: 0;
 }
 
-.empty {
-  width: min(720px, calc(100% - 40px));
-  margin: 0 auto 40px;
-}
+.empty { display: none; }
 
-.history-wrap { margin-top: 8px; }
-.history-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.history-head h2,
 .group legend {
   font-size: 0.78rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
 }
-.history { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
-.history button {
-  width: 100%;
-  text-align: left;
-  background: var(--bg-elev);
-  border: 1px solid var(--line);
-  color: var(--text);
-  border-radius: 14px;
-  padding: 12px 14px;
-  font: 500 13px/1.4 ui-monospace, "Cascadia Code", monospace;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .history-page {
   flex: 1;
   min-height: 0;
@@ -971,7 +1013,6 @@ body.settings-open .workspace {
 
 #browse[hidden],
 #empty-state[hidden],
-#history-wrap[hidden],
 #history-page[hidden],
 #history-empty[hidden],
 #progress[hidden],

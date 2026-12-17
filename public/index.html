@@ -52,13 +52,18 @@
     <div class="shell">
       <div class="workspace">
         <section class="hero-block">
+          <div class="tab-strip" id="tab-strip"></div>
+
+          <div class="home">
           <div class="hero-copy">
             <div class="badge">Private hop</div>
             <h1>You’ve gone <em>incog</em>.</h1>
             <p class="lede">Type a URL or a search. Incog opens it through Ultraviolet or Scramjet so the destination sees this host, not your browser.</p>
           </div>
-
-          <div class="tab-strip" id="tab-strip"></div>
+          <div class="home-mark">
+            <img src="/favicon.png?v=4" width="56" height="56" alt="">
+            <span>Incog</span>
+          </div>
 
           <div class="omnibox">
           <form class="launch" id="nav-form">
@@ -81,7 +86,7 @@
                   <path d="M8 11V8.2a4 4 0 0 1 8 0V11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
                 </svg>
               </span>
-              <input id="url-input" name="url" type="text" spellcheck="false" autocomplete="off" placeholder="Search or type a URL">
+              <input id="url-input" name="url" type="text" spellcheck="false" autocomplete="off" placeholder="Search the web">
               <button type="submit" class="go">Go</button>
             </div>
           </form>
@@ -170,18 +175,11 @@
             <button type="button" class="ghost" id="new-tab">New tab</button>
             <button type="button" class="ghost" id="clear-session">Clear session</button>
           </div>
+          </div>
         </section>
 
         <section class="main-area">
-          <div class="empty" id="empty-state">
-            <section class="history-wrap" id="history-wrap" hidden>
-              <div class="history-head">
-                <h2>Recent</h2>
-                <button type="button" class="text-btn" id="clear-history">Clear</button>
-              </div>
-              <ul class="history" id="history"></ul>
-            </section>
-          </div>
+          <div class="empty" id="empty-state" hidden></div>
 
           <section class="history-page" id="history-page" hidden>
             <div class="history-page-inner">

@@ -4,7 +4,6 @@ const SETTINGS_KEY = "incog.settings.v1";
 const HISTORY_KEY = "incog.history.v1";
 const CLOAK_KEY = "incog.cloak.v1";
 const MAX_HISTORY = 200;
-const RECENT_LIMIT = 8;
 const DEFAULT_TITLE = "Incog — private proxy";
 const DEFAULT_ICON = "/favicon.png";
 
@@ -30,8 +29,6 @@ const emptyState = document.getElementById("empty-state");
 const browse = document.getElementById("browse");
 const framesEl = document.getElementById("frames");
 const progress = document.getElementById("progress");
-const historyWrap = document.getElementById("history-wrap");
-const historyList = document.getElementById("history");
 const historyPage = document.getElementById("history-page");
 const historyPageList = document.getElementById("history-page-list");
 const historySearch = document.getElementById("history-search");
@@ -215,23 +212,7 @@ function writeHistory(items) {
 function remember(url) {
   const title = tabTitle(url);
   writeHistory([{ url, title, at: Date.now() }, ...readHistory().filter((item) => item.url !== url)]);
-  renderHistory();
   if (historyOpen) renderHistoryPage();
-}
-
-function renderHistory() {
-  const items = readHistory().slice(0, RECENT_LIMIT);
-  historyList.replaceChildren();
-  historyWrap.hidden = items.length === 0;
-  for (const item of items) {
-    const li = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = item.title && item.title !== item.url ? `${item.title} — ${item.url}` : item.url;
-    button.addEventListener("click", () => openUrl(item.url, { fromChrome: true }));
-    li.append(button);
-    historyList.append(li);
-  }
 }
 
 function historyDay(at) {
@@ -315,7 +296,6 @@ function renderHistoryPage() {
     remove.textContent = "×";
     remove.addEventListener("click", () => {
       writeHistory(readHistory().filter((entry) => entry.url !== item.url));
-      renderHistory();
       renderHistoryPage();
     });
     row.append(open, time, remove);
@@ -915,7 +895,6 @@ function escapeAttr(value) {
 
 async function clearSession({ keepSettings = true } = {}) {
   writeHistory([]);
-  renderHistory();
   sessionStorage.clear();
   if (caches?.keys) {
     const keys = await caches.keys();
@@ -1021,11 +1000,9 @@ document.addEventListener("click", (event) => {
 
 function clearHistory() {
   writeHistory([]);
-  renderHistory();
   if (historyOpen) renderHistoryPage();
 }
 
-document.getElementById("clear-history").addEventListener("click", clearHistory);
 document.getElementById("history-clear").addEventListener("click", clearHistory);
 historySearch.addEventListener("input", () => {
   if (historyOpen) renderHistoryPage();
@@ -1135,7 +1112,6 @@ document.getElementById("setting-forget").addEventListener("change", (event) => 
   settings.forgetMe = event.target.checked;
   if (settings.forgetMe) localStorage.removeItem(HISTORY_KEY);
   saveSettings();
-  renderHistory();
   if (historyOpen) renderHistoryPage();
 });
 document.getElementById("setting-auto-blank").addEventListener("change", (event) => {
@@ -1175,7 +1151,6 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
 
 applyTheme();
 syncSettingsUi();
-renderHistory();
 createTab();
 
 const bootUrl = new URLSearchParams(location.search).get("url") || settings.homepage;
