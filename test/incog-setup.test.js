@@ -41,7 +41,11 @@ describe("local PC setup script", () => {
     assert.match(launcher, /def run_windows_tray/);
     assert.match(launcher, /Shell_NotifyIconW/);
     assert.match(launcher, /"Launch"/);
+    assert.match(launcher, /"Update"/);
     assert.match(launcher, /"Close"/);
+    assert.match(launcher, /def update_from_github/);
+    assert.match(launcher, /github\.com\/Z3PH1RUS\/Incog/);
+    assert.match(launcher, /reset", "--hard"/);
     assert.match(launcher, /favicon\.png/);
     assert.match(launcher, /taskkill/);
     assert.match(launcher, /def run_main[\s\S]*start_hidden/);
@@ -75,5 +79,28 @@ describe("local PC setup script", () => {
       { encoding: "utf8", cwd: root },
     );
     assert.equal(ico.status, 0, ico.stderr);
+    const update = spawnSync(
+      "python3",
+      [
+        "-c",
+        [
+          "import subprocess, tempfile, incog",
+          "from pathlib import Path",
+          "br = subprocess.check_output(['git','rev-parse','--abbrev-ref','HEAD'], cwd=incog.ROOT, text=True).strip()",
+          "if br == 'HEAD':",
+          "    br = subprocess.check_output(['git','rev-parse','HEAD'], cwd=incog.ROOT, text=True).strip()",
+          "tmp = Path(tempfile.mkdtemp(prefix='incog-upd-'))",
+          "(tmp / 'keep-me.txt').write_text('stay')",
+          "ok, changed, msg = incog.update_from_github(root=tmp, repo=str(incog.ROOT), branch=br)",
+          "assert ok, msg",
+          "assert changed, msg",
+          "assert (tmp / 'package.json').is_file(), msg",
+          "assert (tmp / 'server' / 'index.js').is_file(), msg",
+          "assert (tmp / 'keep-me.txt').read_text() == 'stay'",
+        ].join("\n"),
+      ],
+      { encoding: "utf8", cwd: root },
+    );
+    assert.equal(update.status, 0, update.stderr || update.stdout);
   });
 });

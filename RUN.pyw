@@ -1,6 +1,6 @@
 """Start Incog in the background tray. Click the icon to open the browser.
 
-Does not install Git or packages. Right-click the tray icon for Launch and Close.
+Does not install Git or packages. Right-click for Launch, Update, and Close.
 """
 
 import sys

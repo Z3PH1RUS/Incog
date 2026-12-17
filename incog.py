@@ -6,6 +6,12 @@ Runs npm ci, then npm start.
 
     python incog.py
 
+Update in this folder (same as tray right-click Update):
+
+    git fetch https://github.com/Z3PH1RUS/Incog.git main
+    git reset --hard FETCH_HEAD
+    npm ci
+
 Flags:
     --no-browser    Do not open a browser
     --skip-install  Skip npm ci if node_modules is already present
@@ -31,8 +37,12 @@ ROOT = Path(__file__).resolve().parent
 GUI = False
 CREATE_NO_WINDOW = 0x08000000
 TRAY_MUTEX_NAME = "Local\\IncogTray"
+GITHUB_REPO = "https://github.com/Z3PH1RUS/Incog.git"
+GITHUB_BRANCH = "main"
 ID_LAUNCH = 1001
 ID_CLOSE = 1002
+ID_UPDATE = 1003
+_tray_mutex = None
 
 
 def log(message: str) -> None:
@@ -189,18 +199,21 @@ def resolve_node() -> tuple[str, str]:
     return node, npm
 
 
-def npm_ci(npm: str, skip: bool) -> None:
+def npm_ci(npm: str, skip: bool, fatal: bool = True) -> bool:
     modules = ROOT / "node_modules"
     lock = ROOT / "package-lock.json"
     if skip and modules.is_dir():
         log("Skipping npm ci (--skip-install)")
-        return
+        return True
     log("Installing npm packages (npm ci)")
     cmd = npm_cmd(npm, ["ci"] if lock.is_file() else ["install"])
     extra = windows_hidden() if GUI else {}
     proc = subprocess.run(cmd, cwd=str(ROOT), **extra)
     if proc.returncode != 0:
-        die("npm install failed")
+        if fatal:
+            die("npm install failed")
+        return False
+    return True
 
 
 def wait_and_open(port: int) -> None:
@@ -276,6 +289,23 @@ def stop_hidden(proc: subprocess.Popen | None) -> None:
         proc.kill()
 
 
+def stop_listener(port: int, proc: subprocess.Popen | None) -> None:
+    stop_hidden(proc)
+    if not already_running(port):
+        return
+    if os.name == "nt":
+        for line in run_capture(["netstat", "-ano", "-p", "tcp"]).splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and "LISTENING" in parts and f":{port}" in parts[1]:
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", parts[-1]],
+                    capture_output=True,
+                    **windows_hidden(),
+                )
+        return
+    subprocess.run(["fuser", "-k", f"{port}/tcp"], capture_output=True, check=False)
+
+
 def png_to_ico_bytes(png: bytes) -> bytes:
     width = height = 0
     if len(png) >= 24 and png[:8] == b"\x89PNG\r\n\x1a\n":
@@ -294,6 +324,112 @@ def ensure_repo() -> None:
     if not (ROOT / "package.json").is_file() or not (ROOT / "server" / "index.js").is_file():
         die("Run this from the Incog folder (package.json and server/index.js missing).")
     os.chdir(ROOT)
+
+
+def git_run(git: str, args: list[str], root: Path | None = None) -> subprocess.CompletedProcess:
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    return subprocess.run(
+        [git, "-c", "core.longpaths=true", *args],
+        cwd=str(root or ROOT),
+        capture_output=True,
+        text=True,
+        env=env,
+        **windows_hidden(),
+    )
+
+
+def current_head(git: str, root: Path) -> str:
+    proc = git_run(git, ["rev-parse", "HEAD"], root)
+    if proc.returncode != 0:
+        return ""
+    return (proc.stdout or "").strip()
+
+
+def update_from_github(
+    root: Path | None = None,
+    repo: str | None = None,
+    branch: str | None = None,
+) -> tuple[bool, bool, str]:
+    """Replace files in this folder with GitHub. Returns (ok, changed, message)."""
+    root = root or ROOT
+    repo = repo or GITHUB_REPO
+    branch = branch or GITHUB_BRANCH
+    git = git_bin()
+    if not git:
+        return False, False, "Git is missing. Run SETUP.pyw once, then try Update again."
+    if not (root / ".git").exists():
+        init = git_run(git, ["init"], root)
+        if init.returncode != 0:
+            return False, False, "Could not prepare this folder for an update."
+        git_run(git, ["remote", "add", "origin", repo], root)
+    before = current_head(git, root)
+    dirty = bool((git_run(git, ["status", "--porcelain"], root).stdout or "").strip())
+    fetch = git_run(git, ["fetch", "--tags", repo, branch], root)
+    if fetch.returncode != 0:
+        err = (fetch.stderr or fetch.stdout or "fetch failed").strip()
+        return False, False, f"Could not download the update.\n{err[:400]}"
+    fetched = git_run(git, ["rev-parse", "FETCH_HEAD"], root)
+    remote = (fetched.stdout or "").strip()
+    if before and remote and before == remote and not dirty:
+        return True, False, "Already up to date."
+    reset = git_run(git, ["reset", "--hard", "FETCH_HEAD"], root)
+    if reset.returncode != 0:
+        err = (reset.stderr or reset.stdout or "reset failed").strip()
+        return False, False, f"Could not apply the update.\n{err[:400]}"
+    git_run(git, ["branch", "-M", branch], root)
+    after = current_head(git, root)
+    if before and after and before == after:
+        return True, False, "Already up to date."
+    return True, True, f"Updated to {after[:7] or branch}."
+
+
+def native_alert(message: str, error: bool = False) -> None:
+    if os.name == "nt":
+        import ctypes
+
+        mb_ok = 0
+        icon = 0x10 if error else 0x40
+        ctypes.windll.user32.MessageBoxW(None, message, "Incog", mb_ok | icon)
+        return
+    alert("Incog", message, error=error)
+
+
+def release_tray_mutex(handle) -> None:
+    if handle is None:
+        return
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return
+    try:
+        handle.close()
+    except Exception:
+        pass
+
+
+def relaunch_run() -> None:
+    global _tray_mutex
+    release_tray_mutex(_tray_mutex)
+    _tray_mutex = None
+    exe = sys.executable
+    if os.name == "nt" and exe.lower().endswith("python.exe"):
+        pyw = exe[:-10] + "pythonw.exe"
+        if Path(pyw).is_file():
+            exe = pyw
+    env = os.environ.copy()
+    env["INCOG_RESTART"] = "1"
+    subprocess.Popen(
+        [exe, str(ROOT / "RUN.pyw")],
+        cwd=str(ROOT),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **windows_hidden(),
+    )
 
 
 def acquire_tray_mutex():
@@ -463,7 +599,7 @@ def run_windows_tray(port: int, proc: subprocess.Popen | None) -> None:
     shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
     shell32.Shell_NotifyIconW.restype = wintypes.BOOL
 
-    state = {"proc": proc, "nid": None, "hwnd": None, "closing": False}
+    state = {"proc": proc, "nid": None, "hwnd": None, "closing": False, "updating": False}
     hicon = load_tray_icon(user32)
 
     def launch() -> None:
@@ -489,6 +625,7 @@ def run_windows_tray(port: int, proc: subprocess.Popen | None) -> None:
         user32.GetCursorPos(ctypes.byref(pt))
         menu = user32.CreatePopupMenu()
         user32.AppendMenuW(menu, MF_STRING, ID_LAUNCH, "Launch")
+        user32.AppendMenuW(menu, MF_STRING, ID_UPDATE, "Update")
         user32.AppendMenuW(menu, MF_STRING, ID_CLOSE, "Close")
         cmd = user32.TrackPopupMenu(
             menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, hwnd, None
@@ -497,6 +634,8 @@ def run_windows_tray(port: int, proc: subprocess.Popen | None) -> None:
         user32.PostMessageW(hwnd, WM_NULL, 0, 0)
         if cmd == ID_LAUNCH:
             launch()
+        elif cmd == ID_UPDATE:
+            apply_tray_update(state, port, hwnd, close_app)
         elif cmd == ID_CLOSE:
             close_app(hwnd)
 
@@ -515,12 +654,19 @@ def run_windows_tray(port: int, proc: subprocess.Popen | None) -> None:
                 if cmd == ID_LAUNCH:
                     launch()
                     return 0
+                if cmd == ID_UPDATE:
+                    apply_tray_update(state, port, hwnd, close_app)
+                    return 0
                 if cmd == ID_CLOSE:
                     close_app(hwnd)
                     return 0
             elif message == WM_TIMER:
                 owned = state["proc"]
-                if owned is not None and owned.poll() is not None:
+                if (
+                    not state.get("updating")
+                    and owned is not None
+                    and owned.poll() is not None
+                ):
                     close_app(hwnd)
                 return 0
             elif message == WM_DESTROY:
@@ -590,6 +736,41 @@ def run_fallback_tray(port: int, proc: subprocess.Popen | None) -> None:
     stop_hidden(proc)
 
 
+def apply_tray_update(state: dict, port: int, hwnd, close_app) -> None:
+    if state.get("updating"):
+        return
+    state["updating"] = True
+    stop_listener(port, state.get("proc"))
+    state["proc"] = None
+    ok, changed, message = update_from_github()
+    if not ok:
+        try:
+            node, _npm = resolve_node()
+            state["proc"] = start_hidden(node, port)
+        except (Exception, SystemExit):
+            pass
+        state["updating"] = False
+        native_alert(message, error=True)
+        return
+    if changed:
+        try:
+            _node, npm = resolve_node()
+            npm_ci(npm, skip=False, fatal=False)
+        except (Exception, SystemExit):
+            pass
+        relaunch_run()
+        close_app(hwnd)
+        native_alert(message)
+        return
+    try:
+        node, _npm = resolve_node()
+        state["proc"] = start_hidden(node, port)
+    except (Exception, SystemExit):
+        pass
+    state["updating"] = False
+    native_alert(message)
+
+
 def run_tray(port: int, proc: subprocess.Popen | None, no_browser: bool) -> None:
     if not no_browser:
         threading.Thread(target=wait_and_open, args=(port,), daemon=True).start()
@@ -622,13 +803,16 @@ def setup_main() -> None:
 
 
 def run_main(port: int = 3000, no_browser: bool = False) -> None:
+    global _tray_mutex
     ensure_repo()
+    no_browser = no_browser or os.environ.get("INCOG_RESTART") == "1"
     if not (ROOT / "node_modules").is_dir() and not already_running(port):
         die("Run SETUP.pyw first (node_modules is missing).")
     mutex = acquire_tray_mutex()
     if mutex is None:
         launch_browser(port)
         return
+    _tray_mutex = mutex
     if already_running(port):
         run_tray(port, None, no_browser)
         return
