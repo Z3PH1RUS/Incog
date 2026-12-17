@@ -12,3 +12,8 @@ coverage/
 .vscode/
 *.swp
 .railway/
+.incog-node/
+.incog-tray.lock
+.cache/
+__pycache__/
+*.pyc
