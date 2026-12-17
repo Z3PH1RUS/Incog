@@ -1,4 +1,4 @@
-"""Install Incog packages. Double-click this first. Uses Node already on this PC."""
+"""One-time setup: install Git if needed, then npm packages. Does not start the browser."""
 
 import sys
 from pathlib import Path

@@ -19,14 +19,17 @@ describe("local PC setup script", () => {
     assert.match(text, /127\.0\.0\.1/);
   });
 
-  it("ships SETUP.pyw and RUN.pyw that import incog without downloading Node", () => {
+  it("SETUP installs Git once; RUN only opens the browser and never touches Git", () => {
     const setup = readFileSync(path.join(root, "SETUP.pyw"), "utf8");
     const run = readFileSync(path.join(root, "RUN.pyw"), "utf8");
+    const launcher = readFileSync(script, "utf8");
     assert.match(setup, /incog\.setup_main/);
     assert.match(run, /incog\.run_main/);
-    assert.match(setup, /incog\.GUI = True/);
-    assert.match(run, /incog\.GUI = True/);
-    assert.doesNotMatch(setup + run, /nodejs\.org\/dist/);
+    assert.match(launcher, /def ensure_git/);
+    assert.match(launcher, /setup_main[\s\S]*ensure_git\(\)/);
+    assert.match(launcher, /already_running/);
+    assert.doesNotMatch(run, /ensure_git|winget|Git\.Git|git clone/);
+    assert.doesNotMatch(run, /npm ci|npm_ci/);
   });
 
   it("prints help and compiles", () => {

@@ -1,4 +1,4 @@
-"""Start Incog. Double-click this after SETUP.pyw."""
+"""Start Incog and open the browser. Does not install Git or packages."""
 
 import sys
 from pathlib import Path

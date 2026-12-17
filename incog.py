@@ -108,6 +108,53 @@ def npm_cmd(npm: str, args: list[str]) -> list[str]:
     return cmd
 
 
+def git_bin() -> str | None:
+    found = shutil.which("git") or shutil.which("git.exe")
+    if found:
+        return found
+    for candidate in (
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "cmd" / "git.exe",
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Git" / "cmd" / "git.exe",
+        Path(os.environ.get("LocalAppData", "")) / "Programs" / "Git" / "cmd" / "git.exe",
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def ensure_git() -> None:
+    if git_bin():
+        log("Git is already installed")
+        return
+    winget = shutil.which("winget")
+    if os.name == "nt" and winget:
+        log("Installing Git with winget (SETUP only)")
+        proc = subprocess.run(
+            [
+                winget,
+                "install",
+                "-e",
+                "--id",
+                "Git.Git",
+                "--accept-package-agreements",
+                "--accept-source-agreements",
+            ]
+        )
+        if proc.returncode != 0 or not git_bin():
+            die("Could not install Git. Install Git for Windows, then run SETUP.pyw again.")
+        log("Git installed")
+        return
+    die("Git is not installed. Install Git, then run SETUP.pyw again.")
+
+
+def already_running(port: int) -> bool:
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1)
+        return True
+    except OSError:
+        return False
+
+
 def resolve_node() -> tuple[str, str]:
     node = shutil.which("node")
     npm = shutil.which("npm") or shutil.which("npm.cmd")
@@ -176,7 +223,6 @@ def ensure_repo() -> None:
 
 def setup_main() -> None:
     ensure_repo()
-    _node, npm = resolve_node()
     splash = None
     if GUI:
         import tkinter as tk
@@ -185,9 +231,11 @@ def setup_main() -> None:
         splash.title("Incog")
         splash.resizable(False, False)
         splash.attributes("-topmost", True)
-        tk.Label(splash, text="Installing packages…", padx=24, pady=18).pack()
+        tk.Label(splash, text="SETUP: Git + packages…", padx=24, pady=18).pack()
         splash.update()
     try:
+        ensure_git()
+        _node, npm = resolve_node()
         npm_ci(npm, skip=False)
     finally:
         if splash is not None:
@@ -232,6 +280,12 @@ def run_window(port: int, proc: subprocess.Popen) -> None:
 
 def run_main(port: int = 3000, no_browser: bool = False) -> None:
     ensure_repo()
+    site = f"http://127.0.0.1:{port}/"
+    if already_running(port):
+        webbrowser.open(site)
+        if GUI:
+            alert("Incog", f"Incog is already running.\nOpened {site}")
+        return
     if not (ROOT / "node_modules").is_dir():
         die("Run SETUP.pyw first (node_modules is missing).")
     _node, npm = resolve_node()
