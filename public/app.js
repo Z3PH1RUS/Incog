@@ -816,6 +816,10 @@ document.getElementById("shortcuts").addEventListener("click", (event) => {
   openUrl(shortcut.dataset.url);
 });
 
+document.getElementById("discord-link").addEventListener("click", () => {
+  openUrl("https://discord.gg/wsy7neGY2");
+});
+
 document.getElementById("clear-history").addEventListener("click", () => {
   writeHistory([]);
   renderHistory();
