@@ -156,13 +156,11 @@ button, .go, select, input {
 .icon-btn svg { width: 16px; height: 16px; }
 .menu-btn { width: 36px; padding: 0; justify-content: center; }
 
-.menu-wrap { position: relative; }
-
 .browser-menu {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 6px);
   right: 0;
-  z-index: 30;
+  z-index: 40;
   width: 268px;
   padding: 6px;
   border: 1px solid var(--line-strong);
@@ -274,8 +272,28 @@ body.is-browse .hero-block {
   border-bottom: 1px solid var(--line);
 }
 
+.omnibox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.omnibox .launch {
+  flex: 1;
+  min-width: 0;
+}
+
+body.is-browse .omnibox {
+  padding: 6px 8px 8px 10px;
+}
+
 body.is-browse .launch {
-  padding: 6px 10px 8px;
+  padding: 0;
+}
+
+body.is-browse .browser-menu {
+  right: 8px;
 }
 
 body.is-browse .bar {
@@ -534,11 +552,11 @@ body.is-browse.is-ntp .hero-block {
 }
 
 body.is-browse.is-ntp .tab-strip,
-body.is-browse.is-ntp .launch {
+body.is-browse.is-ntp .omnibox {
   background: var(--bg-bar);
 }
 
-body.is-browse.is-ntp .launch {
+body.is-browse.is-ntp .omnibox {
   border-bottom: 1px solid var(--line);
 }
 
