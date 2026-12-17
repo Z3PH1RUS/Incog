@@ -32,6 +32,23 @@ describe("local PC setup script", () => {
     assert.doesNotMatch(run, /npm ci|npm_ci/);
   });
 
+  it("RUN hides the console and uses a tray icon with Launch and Close", () => {
+    const launcher = readFileSync(script, "utf8");
+    const run = readFileSync(path.join(root, "RUN.pyw"), "utf8");
+    assert.match(run, /tray/);
+    assert.match(launcher, /CREATE_NO_WINDOW/);
+    assert.match(launcher, /def start_hidden/);
+    assert.match(launcher, /def run_windows_tray/);
+    assert.match(launcher, /Shell_NotifyIconW/);
+    assert.match(launcher, /"Launch"/);
+    assert.match(launcher, /"Close"/);
+    assert.match(launcher, /favicon\.png/);
+    assert.match(launcher, /taskkill/);
+    assert.match(launcher, /def run_main[\s\S]*start_hidden/);
+    assert.doesNotMatch(launcher, /def run_main[\s\S]*ensure_git/);
+    assert.doesNotMatch(launcher, /def start_hidden[\s\S]*cmd", "\/c"/);
+  });
+
   it("prints help and compiles", () => {
     const help = spawnSync("python3", [script, "--help"], {
       encoding: "utf8",
@@ -49,5 +66,14 @@ describe("local PC setup script", () => {
       });
       assert.equal(compile.status, 0, compile.stderr);
     }
+    const ico = spawnSync(
+      "python3",
+      [
+        "-c",
+        "import incog; d=incog.png_to_ico_bytes((incog.ROOT/'public'/'favicon.png').read_bytes()); assert d[:4]==b'\\x00\\x00\\x01\\x00', d[:4]",
+      ],
+      { encoding: "utf8", cwd: root },
+    );
+    assert.equal(ico.status, 0, ico.stderr);
   });
 });

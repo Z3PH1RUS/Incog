@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -28,15 +29,24 @@ from pathlib import Path
 MIN_NODE = (18, 18, 0)
 ROOT = Path(__file__).resolve().parent
 GUI = False
+CREATE_NO_WINDOW = 0x08000000
+TRAY_MUTEX_NAME = "Local\\IncogTray"
+ID_LAUNCH = 1001
+ID_CLOSE = 1002
 
 
 def log(message: str) -> None:
+    stream = sys.stdout
+    if stream is None:
+        return
     print(message, flush=True)
 
 
 def alert(title: str, message: str, error: bool = False) -> None:
     if not GUI:
         stream = sys.stderr if error else sys.stdout
+        if stream is None:
+            return
         print(message, file=stream, flush=True)
         return
     import tkinter as tk
@@ -93,9 +103,20 @@ def parse_node_version(raw: str) -> tuple[int, int, int] | None:
     return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
 
 
+def windows_hidden() -> dict:
+    if os.name != "nt":
+        return {}
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = 0
+    return {"creationflags": CREATE_NO_WINDOW, "startupinfo": startupinfo}
+
+
 def run_capture(cmd: list[str]) -> str:
     try:
-        proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+        proc = subprocess.run(
+            cmd, check=False, capture_output=True, text=True, **windows_hidden()
+        )
     except OSError:
         return ""
     return (proc.stdout or proc.stderr or "").strip()
@@ -176,7 +197,8 @@ def npm_ci(npm: str, skip: bool) -> None:
         return
     log("Installing npm packages (npm ci)")
     cmd = npm_cmd(npm, ["ci"] if lock.is_file() else ["install"])
-    proc = subprocess.run(cmd, cwd=str(ROOT))
+    extra = windows_hidden() if GUI else {}
+    proc = subprocess.run(cmd, cwd=str(ROOT), **extra)
     if proc.returncode != 0:
         die("npm install failed")
 
@@ -193,6 +215,14 @@ def wait_and_open(port: int) -> None:
         except OSError:
             time.sleep(0.25)
     log("Server did not become ready in time; open the URL yourself.")
+
+
+def launch_browser(port: int) -> None:
+    webbrowser.open(f"http://127.0.0.1:{port}/")
+
+
+def node_server_cmd(node: str) -> list[str]:
+    return [node, str(ROOT / "server" / "index.js")]
 
 
 def start_incog(npm: str, port: int, no_browser: bool) -> None:
@@ -213,12 +243,360 @@ def start_incog(npm: str, port: int, no_browser: bool) -> None:
         raise SystemExit(proc.returncode)
 
 
+def start_hidden(node: str, port: int) -> subprocess.Popen:
+    env = os.environ.copy()
+    env["HOST"] = "0.0.0.0"
+    env["PORT"] = str(port)
+    env["NODE_ENV"] = env.get("NODE_ENV") or "production"
+    return subprocess.Popen(
+        node_server_cmd(node),
+        cwd=str(ROOT),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **windows_hidden(),
+    )
+
+
+def stop_hidden(proc: subprocess.Popen | None) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+            capture_output=True,
+            **windows_hidden(),
+        )
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def png_to_ico_bytes(png: bytes) -> bytes:
+    width = height = 0
+    if len(png) >= 24 and png[:8] == b"\x89PNG\r\n\x1a\n":
+        width, height = struct.unpack(">II", png[16:24])
+    w = width if 0 < width < 256 else 0
+    h = height if 0 < height < 256 else 0
+    offset = 6 + 16
+    header = struct.pack("<HHH", 0, 1, 1)
+    entry = struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, len(png), offset)
+    return header + entry + png
+
+
 def ensure_repo() -> None:
     if sys.version_info < (3, 8):
         die("Python 3.8 or newer is required")
     if not (ROOT / "package.json").is_file() or not (ROOT / "server" / "index.js").is_file():
         die("Run this from the Incog folder (package.json and server/index.js missing).")
     os.chdir(ROOT)
+
+
+def acquire_tray_mutex():
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, True, TRAY_MUTEX_NAME)
+        already = kernel32.GetLastError() == 183
+        if not handle or already:
+            if handle:
+                kernel32.CloseHandle(handle)
+            return None
+        return handle
+    lock_path = ROOT / ".incog-tray.lock"
+    try:
+        fp = open(lock_path, "a+")
+        import fcntl
+
+        fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        try:
+            fp.close()
+        except Exception:
+            pass
+        return None
+    return fp
+
+
+def tray_icon_path() -> Path:
+    png_path = ROOT / "public" / "favicon.png"
+    cache = ROOT / ".cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    ico_path = cache / "incog-tray.ico"
+    if png_path.is_file():
+        ico_path.write_bytes(png_to_ico_bytes(png_path.read_bytes()))
+    return ico_path
+
+
+def load_tray_icon(user32, gdi32=None):
+    import ctypes
+    from ctypes import wintypes
+
+    IMAGE_ICON = 1
+    LR_LOADFROMFILE = 0x0010
+    LR_DEFAULTSIZE = 0x0040
+    ico = tray_icon_path()
+    if ico.is_file():
+        user32.LoadImageW.restype = wintypes.HANDLE
+        handle = user32.LoadImageW(
+            None, str(ico), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE
+        )
+        if handle:
+            return handle
+    try:
+        gdiplus = ctypes.windll.gdiplus
+
+        class GdiplusStartupInput(ctypes.Structure):
+            _fields_ = [
+                ("GdiplusVersion", ctypes.c_uint32),
+                ("DebugEventCallback", ctypes.c_void_p),
+                ("SuppressBackgroundThread", ctypes.c_int),
+                ("SuppressExternalCodecs", ctypes.c_int),
+            ]
+
+        token = ctypes.c_ulong()
+        inp = GdiplusStartupInput(1, None, 0, 0)
+        if gdiplus.GdiplusStartup(ctypes.byref(token), ctypes.byref(inp), None) == 0:
+            bitmap = ctypes.c_void_p()
+            png = str(ROOT / "public" / "favicon.png")
+            gdiplus.GdipCreateBitmapFromFile.argtypes = [
+                ctypes.c_wchar_p,
+                ctypes.POINTER(ctypes.c_void_p),
+            ]
+            if gdiplus.GdipCreateBitmapFromFile(png, ctypes.byref(bitmap)) == 0 and bitmap:
+                hicon = wintypes.HICON()
+                gdiplus.GdipCreateHICONFromBitmap(bitmap, ctypes.byref(hicon))
+                gdiplus.GdipDisposeImage(bitmap)
+                gdiplus.GdiplusShutdown(token)
+                if hicon:
+                    return hicon
+            gdiplus.GdiplusShutdown(token)
+    except Exception:
+        pass
+    IDI_APPLICATION = 32512
+    return user32.LoadIconW(None, ctypes.cast(IDI_APPLICATION, wintypes.LPCWSTR))
+
+
+def run_windows_tray(port: int, proc: subprocess.Popen | None) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    shell32 = ctypes.windll.shell32
+    kernel32 = ctypes.windll.kernel32
+
+    WM_DESTROY = 0x0002
+    WM_COMMAND = 0x0111
+    WM_TIMER = 0x0113
+    WM_LBUTTONUP = 0x0202
+    WM_LBUTTONDBLCLK = 0x0203
+    WM_RBUTTONUP = 0x0205
+    WM_CONTEXTMENU = 0x007B
+    WM_NULL = 0x0000
+    WM_USER = 0x0400
+    WM_TRAY = WM_USER + 20
+    NIM_ADD = 0
+    NIM_DELETE = 2
+    NIF_MESSAGE = 1
+    NIF_ICON = 2
+    NIF_TIP = 4
+    MF_STRING = 0
+    TPM_RIGHTBUTTON = 0x0002
+    TPM_RETURNCMD = 0x0100
+    LRESULT = ctypes.c_ssize_t
+    WNDPROC = ctypes.WINFUNCTYPE(
+        LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+    )
+
+    class NOTIFYICONDATAW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("hWnd", wintypes.HWND),
+            ("uID", wintypes.UINT),
+            ("uFlags", wintypes.UINT),
+            ("uCallbackMessage", wintypes.UINT),
+            ("hIcon", wintypes.HICON),
+            ("szTip", wintypes.WCHAR * 128),
+            ("dwState", wintypes.DWORD),
+            ("dwStateMask", wintypes.DWORD),
+            ("szInfo", wintypes.WCHAR * 256),
+            ("uVersion", wintypes.UINT),
+            ("szInfoTitle", wintypes.WCHAR * 64),
+            ("dwInfoFlags", wintypes.DWORD),
+            ("guidItem", ctypes.c_ubyte * 16),
+            ("hBalloonIcon", wintypes.HICON),
+        ]
+
+    class WNDCLASSW(ctypes.Structure):
+        _fields_ = [
+            ("style", wintypes.UINT),
+            ("lpfnWndProc", WNDPROC),
+            ("cbClsExtra", ctypes.c_int),
+            ("cbWndExtra", ctypes.c_int),
+            ("hInstance", wintypes.HINSTANCE),
+            ("hIcon", wintypes.HICON),
+            ("hCursor", wintypes.HCURSOR),
+            ("hbrBackground", wintypes.HBRUSH),
+            ("lpszMenuName", wintypes.LPCWSTR),
+            ("lpszClassName", wintypes.LPCWSTR),
+        ]
+
+    user32.DefWindowProcW.restype = LRESULT
+    user32.DefWindowProcW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.GetMessageW.restype = ctypes.c_int
+    user32.CreateWindowExW.restype = wintypes.HWND
+    user32.RegisterClassW.restype = wintypes.ATOM
+    user32.CreatePopupMenu.restype = wintypes.HMENU
+    user32.TrackPopupMenu.restype = ctypes.c_int
+    user32.LoadIconW.restype = wintypes.HICON
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+    shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+
+    state = {"proc": proc, "nid": None, "hwnd": None, "closing": False}
+    hicon = load_tray_icon(user32)
+
+    def launch() -> None:
+        launch_browser(port)
+
+    def remove_icon() -> None:
+        nid = state["nid"]
+        if nid is not None:
+            shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+            state["nid"] = None
+
+    def close_app(hwnd) -> None:
+        if state["closing"]:
+            return
+        state["closing"] = True
+        stop_hidden(state["proc"])
+        remove_icon()
+        user32.DestroyWindow(hwnd)
+
+    def show_menu(hwnd) -> None:
+        user32.SetForegroundWindow(hwnd)
+        pt = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        menu = user32.CreatePopupMenu()
+        user32.AppendMenuW(menu, MF_STRING, ID_LAUNCH, "Launch")
+        user32.AppendMenuW(menu, MF_STRING, ID_CLOSE, "Close")
+        cmd = user32.TrackPopupMenu(
+            menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, hwnd, None
+        )
+        user32.DestroyMenu(menu)
+        user32.PostMessageW(hwnd, WM_NULL, 0, 0)
+        if cmd == ID_LAUNCH:
+            launch()
+        elif cmd == ID_CLOSE:
+            close_app(hwnd)
+
+    def wndproc(hwnd, message, wp, lp):
+        try:
+            if message == WM_TRAY:
+                event = lp & 0xFFFF
+                if event in (WM_LBUTTONUP, WM_LBUTTONDBLCLK):
+                    launch()
+                    return 0
+                if event in (WM_RBUTTONUP, WM_CONTEXTMENU):
+                    show_menu(hwnd)
+                    return 0
+            elif message == WM_COMMAND:
+                cmd = wp & 0xFFFF
+                if cmd == ID_LAUNCH:
+                    launch()
+                    return 0
+                if cmd == ID_CLOSE:
+                    close_app(hwnd)
+                    return 0
+            elif message == WM_TIMER:
+                owned = state["proc"]
+                if owned is not None and owned.poll() is not None:
+                    close_app(hwnd)
+                return 0
+            elif message == WM_DESTROY:
+                remove_icon()
+                user32.PostQuitMessage(0)
+                return 0
+            return user32.DefWindowProcW(hwnd, message, wp, lp)
+        except Exception:
+            return 0
+
+    wndproc_ref = WNDPROC(wndproc)
+    class_name = ctypes.c_wchar_p("IncogTrayWnd")
+    hinstance = kernel32.GetModuleHandleW(None)
+    wc = WNDCLASSW()
+    wc.lpfnWndProc = wndproc_ref
+    wc.hInstance = hinstance
+    wc.hIcon = hicon
+    wc.lpszClassName = class_name
+    if not user32.RegisterClassW(ctypes.byref(wc)):
+        die("Could not create the Incog tray icon.")
+    hwnd = user32.CreateWindowExW(0, class_name, "Incog", 0, 0, 0, 0, 0, None, None, hinstance, None)
+    if not hwnd:
+        die("Could not create the Incog tray icon.")
+    state["hwnd"] = hwnd
+
+    nid = NOTIFYICONDATAW()
+    nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+    nid.hWnd = hwnd
+    nid.uID = 1
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+    nid.uCallbackMessage = WM_TRAY
+    nid.hIcon = hicon
+    nid.szTip = "Incog"
+    if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)):
+        die("Could not add Incog to the notification area.")
+    state["nid"] = nid
+    user32.SetTimer(hwnd, 1, 1000, None)
+
+    msg = wintypes.MSG()
+    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        user32.TranslateMessage(ctypes.byref(msg))
+        user32.DispatchMessageW(ctypes.byref(msg))
+    stop_hidden(state["proc"])
+    remove_icon()
+
+
+def run_fallback_tray(port: int, proc: subprocess.Popen | None) -> None:
+    import tkinter as tk
+
+    root = tk.Tk()
+    root.withdraw()
+    root.title("Incog")
+
+    def poll() -> None:
+        if proc is not None and proc.poll() is not None:
+            root.destroy()
+            return
+        root.after(500, poll)
+
+    def on_close() -> None:
+        stop_hidden(proc)
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+    root.after(500, poll)
+    root.mainloop()
+    stop_hidden(proc)
+
+
+def run_tray(port: int, proc: subprocess.Popen | None, no_browser: bool) -> None:
+    if not no_browser:
+        threading.Thread(target=wait_and_open, args=(port,), daemon=True).start()
+    if os.name == "nt":
+        run_windows_tray(port, proc)
+        return
+    run_fallback_tray(port, proc)
 
 
 def setup_main() -> None:
@@ -243,64 +621,20 @@ def setup_main() -> None:
     alert("Incog", "Setup finished. Double-click RUN.pyw to start.")
 
 
-def run_window(port: int, proc: subprocess.Popen) -> None:
-    import tkinter as tk
-
-    site = f"http://127.0.0.1:{port}"
-    root = tk.Tk()
-    root.title("Incog")
-    root.resizable(False, False)
-    root.attributes("-topmost", True)
-    label = tk.Label(
-        root,
-        text=f"Incog is running.\n{site}\n\nClose this window to stop.",
-        padx=24,
-        pady=18,
-        justify="center",
-    )
-    label.pack()
-
-    def poll() -> None:
-        if proc.poll() is not None:
-            root.destroy()
-            return
-        root.after(400, poll)
-
-    def on_close() -> None:
-        if proc.poll() is None:
-            proc.terminate()
-        root.destroy()
-
-    root.protocol("WM_DELETE_WINDOW", on_close)
-    root.after(400, poll)
-    root.mainloop()
-    if proc.poll() is None:
-        proc.terminate()
-
-
 def run_main(port: int = 3000, no_browser: bool = False) -> None:
     ensure_repo()
-    site = f"http://127.0.0.1:{port}/"
-    if already_running(port):
-        webbrowser.open(site)
-        if GUI:
-            alert("Incog", f"Incog is already running.\nOpened {site}")
-        return
-    if not (ROOT / "node_modules").is_dir():
+    if not (ROOT / "node_modules").is_dir() and not already_running(port):
         die("Run SETUP.pyw first (node_modules is missing).")
-    _node, npm = resolve_node()
-    env = os.environ.copy()
-    env["HOST"] = "0.0.0.0"
-    env["PORT"] = str(port)
-    env["NODE_ENV"] = env.get("NODE_ENV") or "production"
-    cmd = npm_cmd(npm, ["start"])
-    if GUI:
-        proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env)
-        if not no_browser:
-            threading.Thread(target=wait_and_open, args=(port,), daemon=True).start()
-        run_window(port, proc)
+    mutex = acquire_tray_mutex()
+    if mutex is None:
+        launch_browser(port)
         return
-    start_incog(npm, port, no_browser)
+    if already_running(port):
+        run_tray(port, None, no_browser)
+        return
+    node, _npm = resolve_node()
+    proc = start_hidden(node, port)
+    run_tray(port, proc, no_browser)
 
 
 def main(argv: list[str] | None = None) -> None:

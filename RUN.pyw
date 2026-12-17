@@ -1,4 +1,7 @@
-"""Start Incog and open the browser. Does not install Git or packages."""
+"""Start Incog in the background tray. Click the icon to open the browser.
+
+Does not install Git or packages. Right-click the tray icon for Launch and Close.
+"""
 
 import sys
 from pathlib import Path
