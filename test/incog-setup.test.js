@@ -16,7 +16,8 @@ describe("local PC setup script", () => {
     assert.match(text, /Program Files.*nodejs/);
     assert.match(text, /shutil\.which\("node"\)/);
     assert.match(text, /npm_cmd\(npm, \["ci"\]/);
-    assert.match(text, /npm_cmd\(npm, \["start"\]\)/);
+    assert.match(text, /npm-cli\.js/);
+    assert.match(text, /npm_cmd\(npm, \["start"\]/);
     assert.match(text, /HOST/);
     assert.match(text, /127\.0\.0\.1/);
   });

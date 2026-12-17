@@ -135,7 +135,17 @@ def run_capture(cmd: list[str]) -> str:
     return (proc.stdout or proc.stderr or "").strip()
 
 
-def npm_cmd(npm: str, args: list[str]) -> list[str]:
+def npm_cli_js(node: str | None) -> Path | None:
+    if not node:
+        return None
+    cli = Path(node).parent / "node_modules" / "npm" / "bin" / "npm-cli.js"
+    return cli if cli.is_file() else None
+
+
+def npm_cmd(npm: str, args: list[str], node: str | None = None) -> list[str]:
+    cli = npm_cli_js(node)
+    if cli is not None and node:
+        return [node, str(cli), *args]
     cmd = [npm, *args]
     if os.name == "nt" and npm.lower().endswith(".cmd"):
         return ["cmd", "/c", *cmd]
@@ -210,10 +220,14 @@ def find_node_npm() -> tuple[str | None, str | None]:
         prepend_path(Path(node).parent)
         return node, npm
     folders = [
+        Path(os.environ.get("ProgramW6432", r"C:\Program Files")) / "nodejs",
         Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs",
         Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "nodejs",
         Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs",
         Path(os.environ.get("NVM_SYMLINK", r"C:\Program Files\nodejs")),
+        Path.home() / "scoop" / "apps" / "nodejs" / "current",
+        Path.home() / "AppData" / "Roaming" / "nvm",
+        Path.home() / ".volta" / "bin",
     ]
     for folder in folders:
         cand_node = folder / "node.exe"
@@ -223,9 +237,16 @@ def find_node_npm() -> tuple[str | None, str | None]:
             prepend_path(folder)
         if cand_npm.is_file():
             npm = npm or str(cand_npm)
-    if node and not npm:
+    if node:
         prepend_path(Path(node).parent)
-        npm = shutil.which("npm") or shutil.which("npm.cmd")
+        if not npm:
+            bundled = Path(node).parent / "npm.cmd"
+            if bundled.is_file():
+                npm = str(bundled)
+        if not npm and npm_cli_js(node) is not None:
+            npm = str(npm_cli_js(node))
+        if not npm:
+            npm = shutil.which("npm") or shutil.which("npm.cmd")
     return node, npm
 
 
@@ -248,7 +269,8 @@ def npm_ci(npm: str, skip: bool, fatal: bool = True) -> bool:
         log("Skipping npm ci (--skip-install)")
         return True
     log("Installing npm packages (npm ci)")
-    cmd = npm_cmd(npm, ["ci"] if lock.is_file() else ["install"])
+    node = find_node_npm()[0]
+    cmd = npm_cmd(npm, ["ci"] if lock.is_file() else ["install"], node=node)
     extra = windows_hidden() if GUI else {}
     proc = subprocess.run(cmd, cwd=str(ROOT), **extra)
     if proc.returncode != 0:
@@ -289,7 +311,8 @@ def start_incog(npm: str, port: int, no_browser: bool) -> None:
         threading.Thread(target=wait_and_open, args=(port,), daemon=True).start()
     log(f"Starting Incog at http://127.0.0.1:{port}")
     log("Leave this window open. Press Ctrl+C to stop.")
-    cmd = npm_cmd(npm, ["start"])
+    node = find_node_npm()[0]
+    cmd = npm_cmd(npm, ["start"], node=node)
     try:
         proc = subprocess.run(cmd, cwd=str(ROOT), env=env)
     except KeyboardInterrupt:
