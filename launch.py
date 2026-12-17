@@ -27,6 +27,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -310,7 +311,7 @@ class WispConnection:
         self.rfile = rfile
         self.wfile = wfile
         self.version = version
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.streams: dict[int, Stream] = {}
         self.alive = True
         self.conn_id = f"{_next_id():08x}"
@@ -335,6 +336,23 @@ class WispConnection:
 
     def send_close(self, stream_id: int, reason: int) -> None:
         self.send_packet(packet(CLOSE, stream_id, bytes([reason])))
+
+    def send_stream_data(self, stream: Stream, data: bytes) -> bool:
+        with self.lock:
+            if not self.alive or stream.closed:
+                return False
+            self.send_frame(0x02, packet(DATA, stream.stream_id, data))
+            return True
+
+    def advertise(self, stream: Stream) -> None:
+        if stream.kind != TCP:
+            return
+        free = max(0, stream.queue.maxsize - stream.queue.qsize())
+        credit = min(BUFFER_SIZE, free)
+        try:
+            self.send_packet(packet(CONTINUE, stream.stream_id, struct.pack("<I", credit)))
+        except OSError:
+            self.alive = False
 
     def read_exact(self, size: int) -> bytes:
         chunks = []
@@ -371,6 +389,8 @@ class WispConnection:
             fin, op, payload = self.read_frame()
             if op == 0x08:
                 self.alive = False
+                code = struct.unpack("!H", payload[:2])[0] if len(payload) >= 2 else 0
+                log(f"({self.conn_id}) websocket close {code}")
                 try:
                     self.send_frame(0x08, payload[:2])
                 except OSError:
@@ -402,8 +422,9 @@ class WispConnection:
         self.streams.clear()
 
     def drop_stream(self, stream: Stream, notify: bool, reason: int = VOLUNTARY) -> None:
-        already = stream.closed
-        stream.closed = True
+        with self.lock:
+            already = stream.closed
+            stream.closed = True
         stream.ready.set()
         try:
             stream.queue.put_nowait(None)
@@ -426,15 +447,15 @@ class WispConnection:
                 return
             try:
                 while self.alive and not stream.closed:
-                    if stream.kind == UDP:
-                        data = sock.recv(65535)
-                    else:
-                        data = sock.recv(65536)
+                    data = sock.recv(65535 if stream.kind == UDP else 65536)
                     if not data:
                         self.drop_stream(stream, notify=True, reason=VOLUNTARY)
                         self.streams.pop(stream.stream_id, None)
                         return
-                    self.send_packet(packet(DATA, stream.stream_id, data))
+                    step = len(data) if stream.kind == UDP else 16384
+                    for offset in range(0, len(data), step):
+                        if not self.send_stream_data(stream, data[offset : offset + step]):
+                            return
             except OSError:
                 if self.alive and not stream.closed:
                     self.drop_stream(stream, notify=True, reason=NETWORK)
@@ -445,10 +466,14 @@ class WispConnection:
                 return
             try:
                 while self.alive and not stream.closed:
-                    item = stream.queue.get()
+                    try:
+                        item = stream.queue.get(timeout=0.5)
+                    except queue.Empty:
+                        continue
                     if item is None or stream.closed or stream.sock is None:
                         return
                     stream.sock.sendall(item)
+                    self.advertise(stream)
             except OSError:
                 if self.alive and not stream.closed:
                     self.drop_stream(stream, notify=True, reason=NETWORK)
@@ -530,16 +555,16 @@ class WispConnection:
         if stream is None:
             return
         if kind == DATA:
+            if stream.closed:
+                return
             try:
-                stream.queue.put(payload, timeout=30)
+                stream.queue.put_nowait(payload)
             except queue.Full:
+                log(f"({self.conn_id}) stream {stream_id} overflow, closing that stream")
                 self.drop_stream(stream, notify=True, reason=NETWORK)
                 self.streams.pop(stream_id, None)
                 return
-            stream.packets += 1
-            if stream.packets % 32 == 0:
-                remaining = max(1, BUFFER_SIZE - stream.queue.qsize())
-                self.send_packet(packet(CONTINUE, stream_id, struct.pack("<I", remaining)))
+            self.advertise(stream)
             return
         if kind == CLOSE:
             self.streams.pop(stream_id, None)
@@ -562,8 +587,9 @@ class WispConnection:
                     break
                 if incoming:
                     self.handle_packet(incoming)
-        except (ConnectionError, OSError, ValueError) as error:
-            log(f"({self.conn_id}) connection ended ({error})")
+        except Exception as error:
+            log(f"({self.conn_id}) connection ended ({type(error).__name__}: {error})")
+            log(traceback.format_exc().rstrip())
         finally:
             self.cleanup()
             log(f"({self.conn_id}) wisp connection closed")

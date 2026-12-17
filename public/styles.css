@@ -154,6 +154,77 @@ button, .go, select, input {
 
 .icon-btn { display: inline-flex; align-items: center; gap: 6px; }
 .icon-btn svg { width: 16px; height: 16px; }
+.menu-btn { width: 36px; padding: 0; justify-content: center; }
+
+.menu-wrap { position: relative; }
+
+.browser-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 268px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+}
+
+.browser-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.browser-menu button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+
+.browser-menu kbd {
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+}
+
+.menu-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 6px;
+  color: var(--text);
+}
+
+.menu-zoom span { flex: 1; }
+
+.menu-zoom button {
+  width: auto;
+  min-width: 32px;
+  height: 32px;
+  justify-content: center;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+}
+
+.menu-zoom svg { width: 16px; height: 16px; display: block; }
+
+.menu-sep {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--line);
+}
+
+.main-area,
+.shortcuts { zoom: var(--page-zoom, 1); }
 a.ghost { display: inline-flex; align-items: center; }
 .icon-btn:hover, .ghost:hover, .text-btn:hover { color: var(--text); }
 
@@ -753,6 +824,7 @@ body.settings-open .workspace {
 #history-wrap[hidden],
 #progress[hidden],
 #settings-panel[hidden],
+#browser-menu-panel[hidden],
 #ua-custom-wrap[hidden],
 #blank-gate[hidden],
 #toast[hidden] { display: none; }

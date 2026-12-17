@@ -46,9 +46,34 @@
           </svg>
           Discord
         </button>
-        <button type="button" class="icon-btn" id="settings-toggle" aria-expanded="false" aria-controls="settings-panel">
-          Settings
-        </button>
+        <div class="menu-wrap">
+          <button type="button" class="icon-btn menu-btn" id="browser-menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="browser-menu-panel" title="Menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.7" fill="currentColor"/>
+              <circle cx="12" cy="12" r="1.7" fill="currentColor"/>
+              <circle cx="19" cy="12" r="1.7" fill="currentColor"/>
+            </svg>
+          </button>
+          <div class="browser-menu" id="browser-menu-panel" role="menu" hidden>
+            <button type="button" role="menuitem" data-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
+            <button type="button" role="menuitem" data-action="new-window">New window <kbd>Ctrl+N</kbd></button>
+            <div class="menu-zoom">
+              <span>Zoom</span>
+              <button type="button" data-action="zoom-out" aria-label="Zoom out">−</button>
+              <button type="button" data-action="zoom-reset" id="zoom-label" aria-label="Reset zoom">100%</button>
+              <button type="button" data-action="zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" data-action="fullscreen" aria-label="Full screen" title="Full screen">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+            <button type="button" role="menuitem" data-action="history">History</button>
+            <button type="button" role="menuitem" data-action="clear-data">Delete browsing data</button>
+            <div class="menu-sep"></div>
+            <button type="button" role="menuitem" data-action="settings">Settings</button>
+          </div>
+        </div>
       </div>
     </header>
 

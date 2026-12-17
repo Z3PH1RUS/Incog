@@ -633,8 +633,10 @@ function SEARCH_OR_DEFAULT(value) {
 function setSettingsOpen(open) {
   settingsPanel.hidden = !open;
   document.body.classList.toggle("settings-open", open);
-  document.getElementById("settings-toggle").setAttribute("aria-expanded", String(open));
-  if (open) document.getElementById("setting-search").focus();
+  if (open) {
+    setMenuOpen(false);
+    document.getElementById("setting-search").focus();
+  }
 }
 
 function applyCloakTo(doc, { title, icon }) {
@@ -845,6 +847,65 @@ document.getElementById("discord-link").addEventListener("click", () => {
   openUrl("https://discord.gg/wsy7neGY2");
 });
 
+const menuButton = document.getElementById("browser-menu");
+const menuPanel = document.getElementById("browser-menu-panel");
+const zoomLabel = document.getElementById("zoom-label");
+let pageZoom = 1;
+
+function setMenuOpen(open) {
+  menuPanel.hidden = !open;
+  menuButton.setAttribute("aria-expanded", String(open));
+}
+
+function applyPageZoom() {
+  document.documentElement.style.setProperty("--page-zoom", String(pageZoom));
+  zoomLabel.textContent = `${Math.round(pageZoom * 100)}%`;
+}
+
+function setPageZoom(next) {
+  pageZoom = Math.min(2, Math.max(0.5, Math.round(next * 10) / 10));
+  applyPageZoom();
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+    return;
+  }
+  document.documentElement.requestFullscreen().catch(() => {
+    toastMsg("Full screen was blocked.");
+  });
+}
+
+function openNewWindow() {
+  window.open("/", "_blank", "noopener");
+}
+
+menuButton.addEventListener("click", () => {
+  setMenuOpen(menuPanel.hidden);
+});
+
+menuPanel.addEventListener("click", (event) => {
+  const action = event.target.closest("[data-action]")?.dataset.action;
+  if (!action) return;
+  if (action === "new-tab") openFreshTab();
+  else if (action === "new-window") openNewWindow();
+  else if (action === "zoom-out") setPageZoom(pageZoom - 0.1);
+  else if (action === "zoom-in") setPageZoom(pageZoom + 0.1);
+  else if (action === "zoom-reset") setPageZoom(1);
+  else if (action === "fullscreen") toggleFullscreen();
+  else if (action === "history") {
+    if (activeTab()?.url) openFreshTab();
+  }
+  else if (action === "clear-data") clearSession();
+  else if (action === "settings") setSettingsOpen(true);
+  if (!action.startsWith("zoom")) setMenuOpen(false);
+});
+
+document.addEventListener("click", (event) => {
+  if (!menuPanel.hidden && !event.target.closest(".menu-wrap")) setMenuOpen(false);
+});
+
 document.getElementById("clear-history").addEventListener("click", () => {
   writeHistory([]);
   renderHistory();
@@ -854,9 +915,6 @@ document.getElementById("clear-cache").addEventListener("click", () => {
   clearSession();
 });
 
-document.getElementById("settings-toggle").addEventListener("click", () => {
-  setSettingsOpen(settingsPanel.hidden);
-});
 document.getElementById("settings-close").addEventListener("click", () => setSettingsOpen(false));
 document.getElementById("setting-about-blank").addEventListener("click", () => openAboutBlank());
 document.getElementById("setting-cloak-apply").addEventListener("click", () => cloakFromUrl(cloakUrl.value));
@@ -876,8 +934,13 @@ navReload.addEventListener("click", () => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    setMenuOpen(false);
     setSettingsOpen(false);
     setBlankGate(false);
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+    event.preventDefault();
+    openNewWindow();
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "t") {
     event.preventDefault();
