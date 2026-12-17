@@ -53,6 +53,7 @@ IDI_APPLICATION = 32512
 ERROR_ALREADY_EXISTS = 183
 MB_ICONINFORMATION = 0x40
 MB_ICONWARNING = 0x30
+MB_TOPMOST = 0x00040000
 ID_LAUNCH = 1
 ID_UPDATE = 2
 ID_CLOSE = 3
@@ -183,10 +184,10 @@ _mutex = None
 _icon = None
 
 
-def message(text: str, warning: bool = False) -> None:
+def message(text: str, warning: bool = False, owner: wintypes.HWND | None = None) -> None:
     launch.log(text)
-    flags = MB_ICONWARNING if warning else MB_ICONINFORMATION
-    user32.MessageBoxW(None, text, "Incog", flags)
+    flags = MB_TOPMOST | (MB_ICONWARNING if warning else MB_ICONINFORMATION)
+    user32.MessageBoxW(owner, text, "Incog", flags)
 
 
 def ensure_no_console() -> None:
@@ -361,7 +362,7 @@ def restart_tray() -> None:
 
 def apply_update(hwnd: wintypes.HWND) -> None:
     result = update_repository(launch.ROOT)
-    message(result.text, warning=not result.ok)
+    message(result.text, warning=not result.ok, owner=hwnd)
     if result.ok and result.changed:
         restart_tray()
         user32.DestroyWindow(hwnd)
