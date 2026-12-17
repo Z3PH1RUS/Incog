@@ -1,9 +1,9 @@
 """Launch Incog locally without Node.
 
-The first step is `winget install microsoft.git`. The process then serves the
-Incog UI and a Wisp tunnel in Python. Ultraviolet, Scramjet, Epoxy, and
-BareMux stay in the browser; this file only serves those already-installed
-files and opens TCP/UDP for `/wisp/`. It does not start Node.
+The first step is `winget install microsoft.git`. If the browser engine files
+are not already on disk, they are downloaded from the npm registry. The
+process then serves the Incog UI and a Wisp tunnel in Python. Ultraviolet,
+Scramjet, Epoxy, and BareMux stay in the browser. This file does not start Node.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import http.server
+import io
 import ipaddress
 import itertools
 import json
@@ -23,6 +24,7 @@ import socketserver
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import urllib.error
@@ -47,14 +49,37 @@ MOUNTS = (
     ("/baremux/", ROOT / "node_modules/@mercuryworkshop/bare-mux/dist"),
     ("/scram/", ROOT / "node_modules/@mercuryworkshop/scramjet/dist"),
 )
+# Published npm tarballs. Integrity values match package-lock.json.
+ENGINE_PACKAGES = (
+    (
+        "https://registry.npmjs.org/@titaniumnetwork-dev/ultraviolet/-/ultraviolet-3.2.10.tgz",
+        "sha512-Sf0Leb+NMEwFA8EQxCLW/wJW6TNR/EITBPKHadiq4DNOEbgXJdmIW8PKmsNkyOvAIN6o2peE86S6qxQt6ft1Ew==",
+        "node_modules/@titaniumnetwork-dev/ultraviolet",
+        "dist/uv.bundle.js",
+    ),
+    (
+        "https://registry.npmjs.org/@mercuryworkshop/epoxy-transport/-/epoxy-transport-2.1.28.tgz",
+        "sha512-lv/Kfdn37y8ZCXQaIT3Ebj4OSztBqeXdbR9rchbHQBKIw/fNSQJLGNBHV5ScXSzqt7NCwv8ZiZx7urRyk7Ua/Q==",
+        "node_modules/@mercuryworkshop/epoxy-transport",
+        "dist/index.mjs",
+    ),
+    (
+        "https://registry.npmjs.org/@mercuryworkshop/bare-mux/-/bare-mux-2.1.9.tgz",
+        "sha512-fiOqWm3VP0Bl8T+0l+qnb7ab9zO+PpKVbtJvOnMsefUv6kWIaoDtqyr9hd/t4gA8oBwgtyZVqIwO2J9nKY9ylw==",
+        "node_modules/@mercuryworkshop/bare-mux",
+        "dist/worker.js",
+    ),
+    (
+        "https://registry.npmjs.org/@mercuryworkshop/scramjet/-/scramjet-1.1.0.tgz",
+        "sha512-T/9GZqAQX42eYr/t6VGR2m9J4BtIuncRkANo8hBVTGskrr522yuhaADhSu+65DYlhUyQnLUjDikuNYzlgv0Ejw==",
+        "node_modules/@mercuryworkshop/scramjet",
+        "dist/scramjet.wasm.wasm",
+    ),
+)
 REQUIRED = (
     PUBLIC / "index.html",
     PUBLIC / "sw.js",
-    ROOT / "node_modules/@titaniumnetwork-dev/ultraviolet/dist/uv.bundle.js",
-    ROOT / "node_modules/@mercuryworkshop/epoxy-transport/dist/index.mjs",
-    ROOT / "node_modules/@mercuryworkshop/bare-mux/dist/worker.js",
-    ROOT / "node_modules/@mercuryworkshop/scramjet/dist/scramjet.all.js",
-    ROOT / "node_modules/@mercuryworkshop/scramjet/dist/scramjet.wasm.wasm",
+    *(ROOT / folder / marker for _url, _integrity, folder, marker in ENGINE_PACKAGES),
 )
 HOST_BLOCK = (
     re.compile(r"^(.*\.)?localhost$", re.I),
@@ -838,15 +863,86 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 
+def sha512_b64(data: bytes) -> str:
+    return base64.b64encode(hashlib.sha512(data).digest()).decode()
+
+
+def download_bytes(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "IncogLaunch/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            return response.read()
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        curl = shutil.which("curl.exe") or shutil.which("curl")
+        if not curl:
+            raise SystemExit(f"Could not download {url} ({error}).") from error
+        with tempfile.TemporaryDirectory() as folder:
+            target = str(Path(folder) / "package.tgz")
+            completed = subprocess.run(
+                [curl, "-fsSL", "--max-time", "120", "-o", target, url],
+                check=False,
+                capture_output=True,
+                timeout=130,
+            )
+            if completed.returncode != 0:
+                detail = completed.stderr.decode("utf-8", "replace").strip()
+                raise SystemExit(detail or f"Could not download {url}.")
+            return Path(target).read_bytes()
+
+
+def extract_npm_tarball(data: bytes, destination: Path) -> None:
+    destination.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        for member in archive.getmembers():
+            name = member.name.replace("\\", "/")
+            if not name.startswith("package/") or member.issym() or member.islnk():
+                continue
+            relative = name[len("package/") :]
+            parts = []
+            for part in relative.split("/"):
+                if part in ("", "."):
+                    continue
+                if part == "..":
+                    parts = []
+                    break
+                parts.append(part)
+            if not parts:
+                continue
+            target = destination.joinpath(*parts)
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            if not member.isreg():
+                continue
+            source = archive.extractfile(member)
+            if source is None:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read())
+
+
+def fetch_engines() -> None:
+    for url, integrity, folder, marker in ENGINE_PACKAGES:
+        destination = ROOT / folder
+        if (destination / marker).is_file():
+            continue
+        log(f"Downloading {url}")
+        payload = download_bytes(url)
+        expected = integrity.split("-", 1)[1]
+        if sha512_b64(payload) != expected:
+            raise SystemExit(f"Integrity check failed for {url}")
+        extract_npm_tarball(payload, destination)
+
+
 def ensure_assets() -> None:
+    repo_files = [PUBLIC / "index.html", PUBLIC / "sw.js"]
+    missing_repo = [str(path.relative_to(ROOT)) for path in repo_files if not path.is_file()]
+    if missing_repo:
+        raise SystemExit("This folder is not a complete Incog checkout. Missing " + ", ".join(missing_repo))
+    fetch_engines()
     missing = [str(path.relative_to(ROOT)) for path in REQUIRED if not path.is_file()]
     if missing:
-        joined = ", ".join(missing)
-        raise SystemExit(
-            "Engine files are missing ("
-            + joined
-            + "). They are static browser assets. Fetch them once with npm ci, then run this file again."
-        )
+        raise SystemExit("Engine files are still missing after download: " + ", ".join(missing))
 
 
 def serve(host: str = HOST, port: int = PORT) -> None:
