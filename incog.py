@@ -27,14 +27,33 @@ from pathlib import Path
 
 MIN_NODE = (18, 18, 0)
 ROOT = Path(__file__).resolve().parent
+GUI = False
 
 
 def log(message: str) -> None:
     print(message, flush=True)
 
 
+def alert(title: str, message: str, error: bool = False) -> None:
+    if not GUI:
+        stream = sys.stderr if error else sys.stdout
+        print(message, file=stream, flush=True)
+        return
+    import tkinter as tk
+    from tkinter import messagebox
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    if error:
+        messagebox.showerror(title, message)
+    else:
+        messagebox.showinfo(title, message)
+    root.destroy()
+
+
 def die(message: str, code: int = 1) -> None:
-    print(f"error: {message}", file=sys.stderr, flush=True)
+    alert("Incog", message, error=True)
     raise SystemExit(code)
 
 
@@ -147,13 +166,92 @@ def start_incog(npm: str, port: int, no_browser: bool) -> None:
         raise SystemExit(proc.returncode)
 
 
-def main(argv: list[str] | None = None) -> None:
+def ensure_repo() -> None:
     if sys.version_info < (3, 8):
         die("Python 3.8 or newer is required")
-    args = parse_args(argv if argv is not None else sys.argv[1:])
     if not (ROOT / "package.json").is_file() or not (ROOT / "server" / "index.js").is_file():
-        die("run this file from the Incog repo (package.json and server/index.js missing)")
+        die("Run this from the Incog folder (package.json and server/index.js missing).")
     os.chdir(ROOT)
+
+
+def setup_main() -> None:
+    ensure_repo()
+    _node, npm = resolve_node()
+    splash = None
+    if GUI:
+        import tkinter as tk
+
+        splash = tk.Tk()
+        splash.title("Incog")
+        splash.resizable(False, False)
+        splash.attributes("-topmost", True)
+        tk.Label(splash, text="Installing packages…", padx=24, pady=18).pack()
+        splash.update()
+    try:
+        npm_ci(npm, skip=False)
+    finally:
+        if splash is not None:
+            splash.destroy()
+    alert("Incog", "Setup finished. Double-click RUN.pyw to start.")
+
+
+def run_window(port: int, proc: subprocess.Popen) -> None:
+    import tkinter as tk
+
+    site = f"http://127.0.0.1:{port}"
+    root = tk.Tk()
+    root.title("Incog")
+    root.resizable(False, False)
+    root.attributes("-topmost", True)
+    label = tk.Label(
+        root,
+        text=f"Incog is running.\n{site}\n\nClose this window to stop.",
+        padx=24,
+        pady=18,
+        justify="center",
+    )
+    label.pack()
+
+    def poll() -> None:
+        if proc.poll() is not None:
+            root.destroy()
+            return
+        root.after(400, poll)
+
+    def on_close() -> None:
+        if proc.poll() is None:
+            proc.terminate()
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+    root.after(400, poll)
+    root.mainloop()
+    if proc.poll() is None:
+        proc.terminate()
+
+
+def run_main(port: int = 3000, no_browser: bool = False) -> None:
+    ensure_repo()
+    if not (ROOT / "node_modules").is_dir():
+        die("Run SETUP.pyw first (node_modules is missing).")
+    _node, npm = resolve_node()
+    env = os.environ.copy()
+    env["HOST"] = "0.0.0.0"
+    env["PORT"] = str(port)
+    env["NODE_ENV"] = env.get("NODE_ENV") or "production"
+    cmd = npm_cmd(npm, ["start"])
+    if GUI:
+        proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env)
+        if not no_browser:
+            threading.Thread(target=wait_and_open, args=(port,), daemon=True).start()
+        run_window(port, proc)
+        return
+    start_incog(npm, port, no_browser)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv if argv is not None else sys.argv[1:])
+    ensure_repo()
     _node, npm = resolve_node()
     npm_ci(npm, args["skip_install"])
     start_incog(npm, args["port"], args["no_browser"])

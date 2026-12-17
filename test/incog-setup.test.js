@@ -19,6 +19,16 @@ describe("local PC setup script", () => {
     assert.match(text, /127\.0\.0\.1/);
   });
 
+  it("ships SETUP.pyw and RUN.pyw that import incog without downloading Node", () => {
+    const setup = readFileSync(path.join(root, "SETUP.pyw"), "utf8");
+    const run = readFileSync(path.join(root, "RUN.pyw"), "utf8");
+    assert.match(setup, /incog\.setup_main/);
+    assert.match(run, /incog\.run_main/);
+    assert.match(setup, /incog\.GUI = True/);
+    assert.match(run, /incog\.GUI = True/);
+    assert.doesNotMatch(setup + run, /nodejs\.org\/dist/);
+  });
+
   it("prints help and compiles", () => {
     const help = spawnSync("python3", [script, "--help"], {
       encoding: "utf8",
@@ -29,10 +39,12 @@ describe("local PC setup script", () => {
     }
     assert.equal(help.status, 0);
     assert.match(help.stdout, /already installed/);
-    const compile = spawnSync("python3", ["-m", "py_compile", script], {
-      encoding: "utf8",
-      cwd: root,
-    });
-    assert.equal(compile.status, 0, compile.stderr);
+    for (const file of [script, path.join(root, "SETUP.pyw"), path.join(root, "RUN.pyw")]) {
+      const compile = spawnSync("python3", ["-m", "py_compile", file], {
+        encoding: "utf8",
+        cwd: root,
+      });
+      assert.equal(compile.status, 0, compile.stderr);
+    }
   });
 });
