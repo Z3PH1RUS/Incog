@@ -30,6 +30,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -952,9 +953,12 @@ def serve(host: str = HOST, port: int = PORT) -> None:
     except OSError as error:
         raise SystemExit(f"Could not listen on {host}:{port} ({error}).") from error
     shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
-    log(f"Incog ready at http://{shown}:{port}")
+    url = f"http://{shown}:{port}"
+    log(f"Incog ready at {url}")
     log("Engines: Ultraviolet + Scramjet over Wisp/Epoxy")
     log("Runtime: Python. Node is not running this proxy.")
+    log("Leave this window open. Closing it stops Incog.")
+    threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
