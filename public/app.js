@@ -3,7 +3,8 @@ import { normalizeInput, usableDestination } from "./lib/url.js";
 const SETTINGS_KEY = "incog.settings.v1";
 const HISTORY_KEY = "incog.history.v1";
 const CLOAK_KEY = "incog.cloak.v1";
-const MAX_HISTORY = 8;
+const MAX_HISTORY = 200;
+const RECENT_LIMIT = 8;
 const DEFAULT_TITLE = "Incog — private proxy";
 const DEFAULT_ICON = "/favicon.png";
 
@@ -31,6 +32,12 @@ const framesEl = document.getElementById("frames");
 const progress = document.getElementById("progress");
 const historyWrap = document.getElementById("history-wrap");
 const historyList = document.getElementById("history");
+const historyPage = document.getElementById("history-page");
+const historyPageList = document.getElementById("history-page-list");
+const historySearch = document.getElementById("history-search");
+const historyCount = document.getElementById("history-count");
+const historyEmpty = document.getElementById("history-empty");
+let historyOpen = false;
 const settingsPanel = document.getElementById("settings-panel");
 const enginePill = document.getElementById("engine-pill");
 const toast = document.getElementById("toast");
@@ -181,11 +188,18 @@ async function ensureScramjet() {
   await scramjet.init();
 }
 
+function historyEntry(item) {
+  if (typeof item === "string") return { url: item, title: tabTitle(item), at: 0 };
+  if (!item || typeof item.url !== "string") return null;
+  return { url: item.url, title: item.title || tabTitle(item.url), at: Number(item.at) || 0 };
+}
+
 function readHistory() {
   if (settings.forgetMe) return memoryHistory;
   try {
     const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(historyEntry).filter(Boolean);
   } catch {
     return [];
   }
@@ -199,22 +213,113 @@ function writeHistory(items) {
 }
 
 function remember(url) {
-  writeHistory([url, ...readHistory().filter((item) => item !== url)]);
+  const title = tabTitle(url);
+  writeHistory([{ url, title, at: Date.now() }, ...readHistory().filter((item) => item.url !== url)]);
   renderHistory();
+  if (historyOpen) renderHistoryPage();
 }
 
 function renderHistory() {
-  const items = readHistory();
+  const items = readHistory().slice(0, RECENT_LIMIT);
   historyList.replaceChildren();
   historyWrap.hidden = items.length === 0;
-  for (const url of items) {
+  for (const item of items) {
     const li = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = url;
-    button.addEventListener("click", () => openUrl(url, { fromChrome: true }));
+    button.textContent = item.title && item.title !== item.url ? `${item.title} — ${item.url}` : item.url;
+    button.addEventListener("click", () => openUrl(item.url, { fromChrome: true }));
     li.append(button);
     historyList.append(li);
+  }
+}
+
+function historyDay(at) {
+  if (!at) return "Earlier";
+  const date = new Date(at);
+  const start = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(date)) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return date.toLocaleDateString([], { weekday: "long" });
+  return date.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
+}
+
+function historyHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function historyTime(at) {
+  if (!at) return "";
+  return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function showHistoryPage() {
+  historyOpen = true;
+  historyPage.hidden = false;
+  document.body.classList.add("is-browse", "is-history");
+  document.body.classList.remove("is-welcome", "is-ntp");
+  emptyState.hidden = true;
+  browse.hidden = true;
+  urlInput.value = "";
+  renderHistoryPage();
+  historySearch.focus();
+}
+
+function renderHistoryPage() {
+  const query = historySearch.value.trim().toLowerCase();
+  const items = readHistory().filter((item) => {
+    if (!query) return true;
+    return item.title.toLowerCase().includes(query) || item.url.toLowerCase().includes(query);
+  });
+  historyCount.textContent = items.length === 1 ? "1 page" : `${items.length} pages`;
+  historyEmpty.hidden = items.length !== 0;
+  historyPageList.replaceChildren();
+  let day = "";
+  for (const item of items) {
+    const label = historyDay(item.at);
+    if (label !== day) {
+      day = label;
+      const heading = document.createElement("h2");
+      heading.className = "history-day";
+      heading.textContent = label;
+      historyPageList.append(heading);
+    }
+    const row = document.createElement("div");
+    row.className = "history-row";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "history-open";
+    const mark = document.createElement("span");
+    mark.className = "history-mark";
+    mark.textContent = historyHost(item.url).slice(0, 1).toUpperCase() || "•";
+    const copy = document.createElement("span");
+    copy.className = "history-copy";
+    const title = document.createElement("strong");
+    title.textContent = item.title || historyHost(item.url);
+    const address = document.createElement("span");
+    address.textContent = item.url;
+    copy.append(title, address);
+    open.append(mark, copy);
+    open.addEventListener("click", () => openUrl(item.url, { fromChrome: true }));
+    const time = document.createElement("time");
+    time.textContent = historyTime(item.at);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "history-remove";
+    remove.setAttribute("aria-label", `Remove ${item.title || item.url}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      writeHistory(readHistory().filter((entry) => entry.url !== item.url));
+      renderHistory();
+      renderHistoryPage();
+    });
+    row.append(open, time, remove);
+    historyPageList.append(row);
   }
 }
 
@@ -348,6 +453,9 @@ function markEntered() {
 }
 
 function setBrowseMode(on) {
+  historyOpen = false;
+  historyPage.hidden = true;
+  document.body.classList.remove("is-history");
   const ntp = !activeTab()?.url;
   const welcome = ntp && !hasEntered() && !tabs.some((tab) => tab.url);
   const chrome = !welcome && (Boolean(on) || ntp);
@@ -379,6 +487,8 @@ function makeIframe() {
   const iframe = document.createElement("iframe");
   iframe.title = "Proxied page";
   iframe.referrerPolicy = "no-referrer";
+  iframe.allow = "fullscreen";
+  iframe.allowFullscreen = true;
   iframe.hidden = true;
   iframe.src = "about:blank";
   iframe.addEventListener("load", () => onFrameLoad(iframe));
@@ -872,7 +982,12 @@ function toggleFullscreen() {
     document.exitFullscreen();
     return;
   }
-  document.documentElement.requestFullscreen().catch(() => {
+  const frame = activeTab()?.url ? activeTab().iframe : null;
+  if (!frame) {
+    toastMsg("Open a page to show it full screen.");
+    return;
+  }
+  frame.requestFullscreen().catch(() => {
     toastMsg("Full screen was blocked.");
   });
 }
@@ -894,9 +1009,7 @@ menuPanel.addEventListener("click", (event) => {
   else if (action === "zoom-in") setPageZoom(pageZoom + 0.1);
   else if (action === "zoom-reset") setPageZoom(1);
   else if (action === "fullscreen") toggleFullscreen();
-  else if (action === "history") {
-    if (activeTab()?.url) openFreshTab();
-  }
+  else if (action === "history") showHistoryPage();
   else if (action === "clear-data") clearSession();
   else if (action === "settings") setSettingsOpen(true);
   if (!action.startsWith("zoom")) setMenuOpen(false);
@@ -906,9 +1019,16 @@ document.addEventListener("click", (event) => {
   if (!menuPanel.hidden && !event.target.closest(".menu-wrap")) setMenuOpen(false);
 });
 
-document.getElementById("clear-history").addEventListener("click", () => {
+function clearHistory() {
   writeHistory([]);
   renderHistory();
+  if (historyOpen) renderHistoryPage();
+}
+
+document.getElementById("clear-history").addEventListener("click", clearHistory);
+document.getElementById("history-clear").addEventListener("click", clearHistory);
+historySearch.addEventListener("input", () => {
+  if (historyOpen) renderHistoryPage();
 });
 
 document.getElementById("clear-cache").addEventListener("click", () => {
@@ -937,6 +1057,12 @@ document.addEventListener("keydown", (event) => {
     setMenuOpen(false);
     setSettingsOpen(false);
     setBlankGate(false);
+    if (!document.fullscreenElement && historyOpen) showActiveTab();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
+    event.preventDefault();
+    setMenuOpen(false);
+    showHistoryPage();
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
     event.preventDefault();
@@ -1010,6 +1136,7 @@ document.getElementById("setting-forget").addEventListener("change", (event) => 
   if (settings.forgetMe) localStorage.removeItem(HISTORY_KEY);
   saveSettings();
   renderHistory();
+  if (historyOpen) renderHistoryPage();
 });
 document.getElementById("setting-auto-blank").addEventListener("change", (event) => {
   settings.autoAboutBlank = event.target.checked;

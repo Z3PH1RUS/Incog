@@ -665,6 +665,138 @@ body.is-welcome .quick-actions {
   white-space: nowrap;
 }
 
+.history-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 28px 20px 56px;
+}
+
+.history-page-inner { width: min(760px, 100%); margin: 0 auto; }
+
+.history-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.history-page h1 {
+  margin: 0;
+  font-size: 1.8rem;
+  letter-spacing: -0.04em;
+}
+
+.history-page-head p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#history-search {
+  width: 100%;
+  height: 44px;
+  margin: 18px 0 8px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-elev);
+  color: var(--text);
+}
+
+#history-search:focus {
+  outline: none;
+  border-color: var(--line-strong);
+}
+
+.history-day {
+  margin: 22px 0 4px;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 600;
+}
+
+.history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 4px;
+  border: 0;
+  border-radius: 10px;
+  appearance: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-mark {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.history-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.history-copy strong,
+.history-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-copy span { color: var(--muted); font-size: 13px; }
+
+.history-row time {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.history-remove {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.history-remove:hover,
+.history-open:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+.history-empty {
+  margin: 28px 0 0;
+  color: var(--muted);
+}
+
 .frame-wrap {
   position: relative;
   z-index: 0;
@@ -840,6 +972,8 @@ body.settings-open .workspace {
 #browse[hidden],
 #empty-state[hidden],
 #history-wrap[hidden],
+#history-page[hidden],
+#history-empty[hidden],
 #progress[hidden],
 #settings-panel[hidden],
 #browser-menu-panel[hidden],

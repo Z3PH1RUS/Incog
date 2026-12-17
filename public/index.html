@@ -107,7 +107,7 @@
                   </svg>
                 </button>
               </div>
-              <button type="button" role="menuitem" data-action="history">History</button>
+              <button type="button" role="menuitem" data-action="history">History <kbd>Ctrl+H</kbd></button>
               <button type="button" role="menuitem" data-action="clear-data">Delete browsing data</button>
               <div class="menu-sep"></div>
               <button type="button" role="menuitem" data-action="settings">Settings</button>
@@ -182,6 +182,21 @@
               <ul class="history" id="history"></ul>
             </section>
           </div>
+
+          <section class="history-page" id="history-page" hidden>
+            <div class="history-page-inner">
+              <div class="history-page-head">
+                <div>
+                  <h1>History</h1>
+                  <p id="history-count">Pages opened in this browser.</p>
+                </div>
+                <button type="button" class="ghost" id="history-clear">Clear history</button>
+              </div>
+              <input id="history-search" type="search" placeholder="Search history" autocomplete="off" spellcheck="false">
+              <div id="history-page-list"></div>
+              <p class="history-empty" id="history-empty" hidden>Nothing here yet.</p>
+            </div>
+          </section>
 
           <div class="frame-wrap" id="browse" hidden>
             <div class="progress" id="progress" hidden></div>
