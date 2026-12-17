@@ -333,11 +333,27 @@ function keepChrome() {
   return tabs.some((tab) => tab.url) || tabs.length > 1;
 }
 
+function hasEntered() {
+  try {
+    return sessionStorage.getItem("incog.entered") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markEntered() {
+  try {
+    sessionStorage.setItem("incog.entered", "1");
+  } catch {}
+}
+
 function setBrowseMode(on) {
   const ntp = !activeTab()?.url;
-  const chrome = Boolean(on) || ntp;
+  const welcome = ntp && !hasEntered() && !tabs.some((tab) => tab.url);
+  const chrome = !welcome && (Boolean(on) || ntp);
+  document.body.classList.toggle("is-welcome", welcome);
   document.body.classList.toggle("is-browse", chrome);
-  document.body.classList.toggle("is-ntp", ntp);
+  document.body.classList.toggle("is-ntp", Boolean(ntp) && !welcome);
   emptyState.hidden = chrome && !ntp;
   browse.hidden = !on || ntp;
   for (const tab of tabs) {
@@ -458,6 +474,7 @@ function encodeUv(url) {
 async function navigateTab(tab, url, { record = true } = {}) {
   tab.url = url;
   tab.title = tabTitle(url);
+  markEntered();
   setBrowseMode(true);
   progress.hidden = false;
   if (record) {
@@ -808,6 +825,14 @@ navForm.addEventListener("submit", (event) => {
 document.getElementById("brand").addEventListener("click", (event) => {
   event.preventDefault();
   goHome();
+});
+
+document.getElementById("new-tab").addEventListener("click", () => {
+  openFreshTab();
+});
+
+document.getElementById("clear-session").addEventListener("click", () => {
+  clearSession();
 });
 
 document.getElementById("shortcuts").addEventListener("click", (event) => {
