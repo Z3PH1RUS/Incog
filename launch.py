@@ -40,9 +40,6 @@ HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "3000"))
 BUFFER_SIZE = 128
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-CNAME_TARGET = os.environ.get(
-    "INCOG_CNAME_TARGET", "incog-production-591c.up.railway.app"
-)
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 MOUNTS = (
@@ -820,7 +817,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "engines": ["ultraviolet", "scramjet"],
                     "transport": "wisp+epoxy",
                     "runtime": "python",
-                    "byod": {"cname": CNAME_TARGET, "attach": False},
                 }
             ).encode()
             self.send_bytes(200, body, "application/json")

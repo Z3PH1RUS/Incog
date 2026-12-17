@@ -1,7 +1,0 @@
-[build]
-builder = "nixpacks"
-
-[deploy]
-startCommand = "python launch.py"
-healthcheckPath = "/health"
-restartPolicyType = "ON_FAILURE"

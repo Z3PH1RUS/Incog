@@ -9,7 +9,6 @@ const DEFAULT_ICON = "/favicon.png";
 
 const DEFAULTS = {
   engine: "ultraviolet",
-  theme: "dark",
   openLinks: "same",
   privacyMode: false,
   forceHttps: false,
@@ -73,22 +72,6 @@ function loadSettings() {
 
 function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-}
-
-function resolvedTheme(pref = settings.theme) {
-  if (pref === "system") {
-    return matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  }
-  return pref === "light" ? "light" : "dark";
-}
-
-function applyTheme() {
-  document.documentElement.dataset.theme = resolvedTheme();
-  document.documentElement.dataset.themePref = settings.theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute(
-    "content",
-    resolvedTheme() === "light" ? "#f3f3f3" : "#000000",
-  );
 }
 
 function toastMsg(message) {
@@ -701,7 +684,6 @@ async function reloadTab() {
 function syncSettingsUi() {
   document.querySelector(`input[name="engine"][value="${settings.engine}"]`).checked = true;
   document.getElementById("setting-search").value = SEARCH_OR_DEFAULT(settings.searchEngine);
-  document.getElementById("setting-theme").value = settings.theme;
   document.getElementById("setting-links").value = settings.openLinks;
   document.getElementById("setting-https").checked = settings.forceHttps;
   document.getElementById("setting-privacy").checked = settings.privacyMode;
@@ -915,6 +897,12 @@ navForm.addEventListener("submit", (event) => {
 
 document.getElementById("brand").addEventListener("click", (event) => {
   event.preventDefault();
+  markEntered();
+  goHome();
+});
+
+document.getElementById("home-mark").addEventListener("click", () => {
+  markEntered();
   goHome();
 });
 
@@ -1055,14 +1043,6 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  const order = ["dark", "light", "system"];
-  settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length];
-  saveSettings();
-  applyTheme();
-  syncSettingsUi();
-});
-
 for (const radio of document.querySelectorAll('input[name="engine"]')) {
   radio.addEventListener("change", async () => {
     settings.engine = radio.value;
@@ -1077,11 +1057,6 @@ document.getElementById("setting-search").addEventListener("change", (event) => 
   settings.searchEngine = event.target.value;
   settings.searchPinned = true;
   saveSettings();
-});
-document.getElementById("setting-theme").addEventListener("change", (event) => {
-  settings.theme = event.target.value;
-  saveSettings();
-  applyTheme();
 });
 document.getElementById("setting-links").addEventListener("change", (event) => {
   settings.openLinks = event.target.value;
@@ -1145,11 +1120,6 @@ window.addEventListener("pagehide", () => {
   if (settings.forgetMe) localStorage.removeItem(HISTORY_KEY);
 });
 
-matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-  if (settings.theme === "system") applyTheme();
-});
-
-applyTheme();
 syncSettingsUi();
 createTab();
 
