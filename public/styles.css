@@ -586,6 +586,9 @@ body.is-browse.is-ntp .home {
 
 body.is-browse.is-ntp .home-mark { display: flex; }
 
+body.is-welcome .menu-wrap,
+body.is-ntp .menu-wrap { display: none; }
+
 body.is-browse.is-ntp .omnibox {
   padding: 0;
   background: transparent;
