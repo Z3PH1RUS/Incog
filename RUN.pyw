@@ -1,8 +1,8 @@
-"""Put Incog in the notification area. No command window.
+"""Put Incog in the notification area. The command window stays hidden.
 
-Left-click the icon, or right-click and choose Launch, to open the browser.
-Right-click Update to bring this folder in line with GitHub.
-Right-click Close to stop Incog and remove the icon.
+Left-click or right-click the icon for Options and Launch.
+Options is where you choose the browser, show the command window, update,
+stop the proxy, or remove the tray icon.
 """
 
 import sys

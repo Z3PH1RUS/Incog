@@ -6,7 +6,7 @@ The usual engine is [Ultraviolet](https://github.com/titaniumnetwork-dev/Ultravi
 
 ## Run it
 
-On Windows, double-click `SETUP.pyw` once, then `RUN.pyw`. SETUP installs Git. RUN keeps Incog in the notification area. Click the tray icon to open the browser. Right-click it for Launch, Update, and Close.
+On Windows, double-click `SETUP.pyw` once, then `RUN.pyw`. SETUP installs Git. RUN keeps Incog in the notification area. Left-click or right-click the icon for Options and Launch. Options opens full screen: launch Incog, choose the browser, show the command window, update this folder, stop the proxy, or remove the tray icon. The command window is off unless you turn it on. After removing the icon, run `RUN.pyw` again to bring Incog back.
 
 From a terminal:
 

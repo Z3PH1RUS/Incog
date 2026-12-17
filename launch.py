@@ -129,7 +129,10 @@ LOG_PATH = Path(os.environ.get("TEMP", ".")) / "incog-py.log"
 
 
 def log(message: str) -> None:
-    print(message, flush=True)
+    try:
+        print(message, flush=True)
+    except Exception:
+        pass
     try:
         with LOG_PATH.open("a", encoding="utf-8") as handle:
             handle.write(message + "\n")
@@ -1020,14 +1023,30 @@ def stop_server() -> None:
         httpd.shutdown()
 
 
-def serve(host: str = HOST, port: int = PORT, open_browser: bool = True) -> None:
+def serve(
+    host: str = HOST,
+    port: int = PORT,
+    open_browser: bool = True,
+    cancel: threading.Event | None = None,
+) -> None:
     global _httpd
+
+    def cancelled() -> bool:
+        return cancel is not None and cancel.is_set()
+
     _ready.clear()
     ensure_assets()
+    if cancelled():
+        log("Incog start was cancelled.")
+        return
     try:
         httpd = Server((host, port), Handler)
     except OSError as error:
         raise SystemExit(f"Could not listen on {host}:{port} ({error}).") from error
+    if cancelled():
+        httpd.server_close()
+        log("Incog start was cancelled.")
+        return
     _httpd = httpd
     url = local_url(host, port)
     log(f"Incog ready at {url}")
@@ -1037,7 +1056,7 @@ def serve(host: str = HOST, port: int = PORT, open_browser: bool = True) -> None
         log("Leave this window open. Closing it stops Incog.")
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     else:
-        log("Running in the notification area. Right-click the icon and choose Close to stop Incog.")
+        log("Running in the notification area. Click the icon for Options and Launch.")
     _ready.set()
     try:
         httpd.serve_forever()
