@@ -139,7 +139,7 @@ def log(message: str) -> None:
         pass
 
 
-def install_git() -> None:
+def install_git() -> str:
     """Run `winget install microsoft.git` before the proxy starts."""
     command = [
         "winget",
@@ -150,17 +150,25 @@ def install_git() -> None:
         "--disable-interactivity",
     ]
     log("Running: winget install microsoft.git")
+    # pythonw has no console. Give winget a hidden window so it can still run.
+    flags = 0
+    if sys.stdout is None or not getattr(sys.stdout, "isatty", lambda: False)():
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        completed = subprocess.run(command, check=False)
+        completed = subprocess.run(command, check=False, creationflags=flags)
     except FileNotFoundError:
-        log("winget was not found. Continuing so the proxy can still start.")
-        return
+        message = "winget was not found. Continuing so the proxy can still start."
+        log(message)
+        return message
     code = completed.returncode
     # 0x8A15002B update not applicable, 0x8A150061 already installed.
     if code in (0, -1978335189, -1978335135, 2316632107, 2316632161):
-        log("Git install step finished.")
-        return
-    log(f"winget install microsoft.git exited {code}. The proxy will still start.")
+        message = "Git install step finished."
+        log(message)
+        return message
+    message = f"winget install microsoft.git exited {code}. The proxy will still start."
+    log(message)
+    return message
 
 
 def ip_blocked(value: str) -> bool:
@@ -946,25 +954,53 @@ def ensure_assets() -> None:
         raise SystemExit("Engine files are still missing after download: " + ", ".join(missing))
 
 
-def serve(host: str = HOST, port: int = PORT) -> None:
+_httpd: "Server | None" = None
+_ready = threading.Event()
+
+
+def local_url(host: str = HOST, port: int = PORT) -> str:
+    shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    return f"http://{shown}:{port}"
+
+
+def server_listening() -> bool:
+    return _ready.is_set()
+
+
+def stop_server() -> None:
+    httpd = _httpd
+    if httpd is not None:
+        httpd.shutdown()
+
+
+def serve(host: str = HOST, port: int = PORT, open_browser: bool = True) -> None:
+    global _httpd
+    _ready.clear()
     ensure_assets()
     try:
         httpd = Server((host, port), Handler)
     except OSError as error:
         raise SystemExit(f"Could not listen on {host}:{port} ({error}).") from error
-    shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
-    url = f"http://{shown}:{port}"
+    _httpd = httpd
+    url = local_url(host, port)
     log(f"Incog ready at {url}")
     log("Engines: Ultraviolet + Scramjet over Wisp/Epoxy")
     log("Runtime: Python. Node is not running this proxy.")
-    log("Leave this window open. Closing it stops Incog.")
-    threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    if open_browser:
+        log("Leave this window open. Closing it stops Incog.")
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    else:
+        log("Running in the notification area. Right-click the icon and choose Close to stop Incog.")
+    _ready.set()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         log("Stopping.")
     finally:
+        _ready.clear()
         httpd.server_close()
+        if _httpd is httpd:
+            _httpd = None
 
 
 def main() -> None:
