@@ -3,13 +3,12 @@ import { normalizeInput, usableDestination } from "./lib/url.js";
 const SETTINGS_KEY = "incog.settings.v1";
 const HISTORY_KEY = "incog.history.v1";
 const CLOAK_KEY = "incog.cloak.v1";
-const MAX_HISTORY = 8;
+const MAX_HISTORY = 200;
 const DEFAULT_TITLE = "Incog — private proxy";
 const DEFAULT_ICON = "/favicon.png";
 
 const DEFAULTS = {
   engine: "ultraviolet",
-  theme: "dark",
   openLinks: "same",
   privacyMode: false,
   forceHttps: false,
@@ -29,8 +28,12 @@ const emptyState = document.getElementById("empty-state");
 const browse = document.getElementById("browse");
 const framesEl = document.getElementById("frames");
 const progress = document.getElementById("progress");
-const historyWrap = document.getElementById("history-wrap");
-const historyList = document.getElementById("history");
+const historyPage = document.getElementById("history-page");
+const historyPageList = document.getElementById("history-page-list");
+const historySearch = document.getElementById("history-search");
+const historyCount = document.getElementById("history-count");
+const historyEmpty = document.getElementById("history-empty");
+let historyOpen = false;
 const settingsPanel = document.getElementById("settings-panel");
 const enginePill = document.getElementById("engine-pill");
 const toast = document.getElementById("toast");
@@ -55,6 +58,7 @@ function loadSettings() {
   try {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
     const merged = { ...DEFAULTS, ...parsed };
+    if (!parsed.searchPinned) merged.searchEngine = "duckduckgo";
     if (!("autoCloak" in parsed)) {
       try {
         if (JSON.parse(localStorage.getItem(CLOAK_KEY) || "null")?.title) merged.autoCloak = true;
@@ -68,22 +72,6 @@ function loadSettings() {
 
 function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-}
-
-function resolvedTheme(pref = settings.theme) {
-  if (pref === "system") {
-    return matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  }
-  return pref === "light" ? "light" : "dark";
-}
-
-function applyTheme() {
-  document.documentElement.dataset.theme = resolvedTheme();
-  document.documentElement.dataset.themePref = settings.theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute(
-    "content",
-    resolvedTheme() === "light" ? "#f3f3f3" : "#000000",
-  );
 }
 
 function toastMsg(message) {
@@ -180,11 +168,18 @@ async function ensureScramjet() {
   await scramjet.init();
 }
 
+function historyEntry(item) {
+  if (typeof item === "string") return { url: item, title: tabTitle(item), at: 0 };
+  if (!item || typeof item.url !== "string") return null;
+  return { url: item.url, title: item.title || tabTitle(item.url), at: Number(item.at) || 0 };
+}
+
 function readHistory() {
   if (settings.forgetMe) return memoryHistory;
   try {
     const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(historyEntry).filter(Boolean);
   } catch {
     return [];
   }
@@ -198,22 +193,96 @@ function writeHistory(items) {
 }
 
 function remember(url) {
-  writeHistory([url, ...readHistory().filter((item) => item !== url)]);
-  renderHistory();
+  const title = tabTitle(url);
+  writeHistory([{ url, title, at: Date.now() }, ...readHistory().filter((item) => item.url !== url)]);
+  if (historyOpen) renderHistoryPage();
 }
 
-function renderHistory() {
-  const items = readHistory();
-  historyList.replaceChildren();
-  historyWrap.hidden = items.length === 0;
-  for (const url of items) {
-    const li = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = url;
-    button.addEventListener("click", () => openUrl(url, { fromChrome: true }));
-    li.append(button);
-    historyList.append(li);
+function historyDay(at) {
+  if (!at) return "Earlier";
+  const date = new Date(at);
+  const start = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(date)) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return date.toLocaleDateString([], { weekday: "long" });
+  return date.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
+}
+
+function historyHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function historyTime(at) {
+  if (!at) return "";
+  return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function showHistoryPage() {
+  historyOpen = true;
+  historyPage.hidden = false;
+  document.body.classList.add("is-browse", "is-history");
+  document.body.classList.remove("is-welcome", "is-ntp");
+  emptyState.hidden = true;
+  browse.hidden = true;
+  urlInput.value = "";
+  renderHistoryPage();
+  historySearch.focus();
+}
+
+function renderHistoryPage() {
+  const query = historySearch.value.trim().toLowerCase();
+  const items = readHistory().filter((item) => {
+    if (!query) return true;
+    return item.title.toLowerCase().includes(query) || item.url.toLowerCase().includes(query);
+  });
+  historyCount.textContent = items.length === 1 ? "1 page" : `${items.length} pages`;
+  historyEmpty.hidden = items.length !== 0;
+  historyPageList.replaceChildren();
+  let day = "";
+  for (const item of items) {
+    const label = historyDay(item.at);
+    if (label !== day) {
+      day = label;
+      const heading = document.createElement("h2");
+      heading.className = "history-day";
+      heading.textContent = label;
+      historyPageList.append(heading);
+    }
+    const row = document.createElement("div");
+    row.className = "history-row";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "history-open";
+    const mark = document.createElement("span");
+    mark.className = "history-mark";
+    mark.textContent = historyHost(item.url).slice(0, 1).toUpperCase() || "•";
+    const copy = document.createElement("span");
+    copy.className = "history-copy";
+    const title = document.createElement("strong");
+    title.textContent = item.title || historyHost(item.url);
+    const address = document.createElement("span");
+    address.textContent = item.url;
+    copy.append(title, address);
+    open.append(mark, copy);
+    open.addEventListener("click", () => openUrl(item.url, { fromChrome: true }));
+    const time = document.createElement("time");
+    time.textContent = historyTime(item.at);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "history-remove";
+    remove.setAttribute("aria-label", `Remove ${item.title || item.url}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      writeHistory(readHistory().filter((entry) => entry.url !== item.url));
+      renderHistoryPage();
+    });
+    row.append(open, time, remove);
+    historyPageList.append(row);
   }
 }
 
@@ -299,7 +368,7 @@ tabStrip.addEventListener("pointerdown", (event) => {
   }
   if (event.target.closest(".tab-new")) {
     event.preventDefault();
-    createTab();
+    openFreshTab();
     return;
   }
   const tabEl = event.target.closest("[data-tab-id]");
@@ -332,12 +401,34 @@ function keepChrome() {
   return tabs.some((tab) => tab.url) || tabs.length > 1;
 }
 
+function hasEntered() {
+  try {
+    return sessionStorage.getItem("incog.entered") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markEntered() {
+  try {
+    sessionStorage.setItem("incog.entered", "1");
+  } catch {}
+}
+
 function setBrowseMode(on) {
-  document.body.classList.toggle("is-browse", on);
-  emptyState.hidden = on;
-  browse.hidden = !on;
+  historyOpen = false;
+  historyPage.hidden = true;
+  document.body.classList.remove("is-history");
+  const ntp = !activeTab()?.url;
+  const welcome = ntp && !hasEntered() && !tabs.some((tab) => tab.url);
+  const chrome = !welcome && (Boolean(on) || ntp);
+  document.body.classList.toggle("is-welcome", welcome);
+  document.body.classList.toggle("is-browse", chrome);
+  document.body.classList.toggle("is-ntp", Boolean(ntp) && !welcome);
+  emptyState.hidden = chrome && !ntp;
+  browse.hidden = !on || ntp;
   for (const tab of tabs) {
-    tab.iframe.hidden = !on || tab.id !== activeId;
+    tab.iframe.hidden = ntp || !on || tab.id !== activeId;
   }
 }
 
@@ -359,11 +450,18 @@ function makeIframe() {
   const iframe = document.createElement("iframe");
   iframe.title = "Proxied page";
   iframe.referrerPolicy = "no-referrer";
+  iframe.allow = "fullscreen";
+  iframe.allowFullscreen = true;
   iframe.hidden = true;
   iframe.src = "about:blank";
   iframe.addEventListener("load", () => onFrameLoad(iframe));
   framesEl.append(iframe);
   return iframe;
+}
+
+function openFreshTab() {
+  createTab();
+  showActiveTab();
 }
 
 function createTab({ focus = true } = {}) {
@@ -447,10 +545,11 @@ function encodeUv(url) {
 }
 
 async function navigateTab(tab, url, { record = true } = {}) {
-  setBrowseMode(true);
-  progress.hidden = false;
   tab.url = url;
   tab.title = tabTitle(url);
+  markEntered();
+  setBrowseMode(true);
+  progress.hidden = false;
   if (record) {
     tab.stack = tab.stack.slice(0, tab.index + 1);
     tab.stack.push(url);
@@ -585,7 +684,6 @@ async function reloadTab() {
 function syncSettingsUi() {
   document.querySelector(`input[name="engine"][value="${settings.engine}"]`).checked = true;
   document.getElementById("setting-search").value = SEARCH_OR_DEFAULT(settings.searchEngine);
-  document.getElementById("setting-theme").value = settings.theme;
   document.getElementById("setting-links").value = settings.openLinks;
   document.getElementById("setting-https").checked = settings.forceHttps;
   document.getElementById("setting-privacy").checked = settings.privacyMode;
@@ -607,8 +705,10 @@ function SEARCH_OR_DEFAULT(value) {
 function setSettingsOpen(open) {
   settingsPanel.hidden = !open;
   document.body.classList.toggle("settings-open", open);
-  document.getElementById("settings-toggle").setAttribute("aria-expanded", String(open));
-  if (open) document.getElementById("setting-search").focus();
+  if (open) {
+    setMenuOpen(false);
+    document.getElementById("setting-search").focus();
+  }
 }
 
 function applyCloakTo(doc, { title, icon }) {
@@ -777,7 +877,6 @@ function escapeAttr(value) {
 
 async function clearSession({ keepSettings = true } = {}) {
   writeHistory([]);
-  renderHistory();
   sessionStorage.clear();
   if (caches?.keys) {
     const keys = await caches.keys();
@@ -798,29 +897,109 @@ navForm.addEventListener("submit", (event) => {
 
 document.getElementById("brand").addEventListener("click", (event) => {
   event.preventDefault();
+  markEntered();
+  goHome();
+});
+
+document.getElementById("home-mark").addEventListener("click", () => {
+  markEntered();
   goHome();
 });
 
 document.getElementById("new-tab").addEventListener("click", () => {
-  createTab();
+  openFreshTab();
 });
 
 document.getElementById("clear-session").addEventListener("click", () => {
   clearSession();
 });
 
-document.getElementById("clear-history").addEventListener("click", () => {
+document.getElementById("shortcuts").addEventListener("click", (event) => {
+  const shortcut = event.target.closest("[data-url]");
+  if (!shortcut) return;
+  openUrl(shortcut.dataset.url);
+});
+
+document.getElementById("discord-link").addEventListener("click", () => {
+  openUrl("https://discord.gg/wsy7neGY2");
+});
+
+const menuButton = document.getElementById("browser-menu");
+const menuPanel = document.getElementById("browser-menu-panel");
+const zoomLabel = document.getElementById("zoom-label");
+let pageZoom = 1;
+
+function setMenuOpen(open) {
+  menuPanel.hidden = !open;
+  menuButton.setAttribute("aria-expanded", String(open));
+}
+
+function applyPageZoom() {
+  document.documentElement.style.setProperty("--page-zoom", String(pageZoom));
+  zoomLabel.textContent = `${Math.round(pageZoom * 100)}%`;
+}
+
+function setPageZoom(next) {
+  pageZoom = Math.min(2, Math.max(0.5, Math.round(next * 10) / 10));
+  applyPageZoom();
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+    return;
+  }
+  const frame = activeTab()?.url ? activeTab().iframe : null;
+  if (!frame) {
+    toastMsg("Open a page to show it full screen.");
+    return;
+  }
+  frame.requestFullscreen().catch(() => {
+    toastMsg("Full screen was blocked.");
+  });
+}
+
+function openNewWindow() {
+  window.open("/", "_blank", "noopener");
+}
+
+menuButton.addEventListener("click", () => {
+  setMenuOpen(menuPanel.hidden);
+});
+
+menuPanel.addEventListener("click", (event) => {
+  const action = event.target.closest("[data-action]")?.dataset.action;
+  if (!action) return;
+  if (action === "new-tab") openFreshTab();
+  else if (action === "new-window") openNewWindow();
+  else if (action === "zoom-out") setPageZoom(pageZoom - 0.1);
+  else if (action === "zoom-in") setPageZoom(pageZoom + 0.1);
+  else if (action === "zoom-reset") setPageZoom(1);
+  else if (action === "fullscreen") toggleFullscreen();
+  else if (action === "history") showHistoryPage();
+  else if (action === "clear-data") clearSession();
+  else if (action === "settings") setSettingsOpen(true);
+  if (!action.startsWith("zoom")) setMenuOpen(false);
+});
+
+document.addEventListener("click", (event) => {
+  if (!menuPanel.hidden && !event.target.closest(".menu-wrap")) setMenuOpen(false);
+});
+
+function clearHistory() {
   writeHistory([]);
-  renderHistory();
+  if (historyOpen) renderHistoryPage();
+}
+
+document.getElementById("history-clear").addEventListener("click", clearHistory);
+historySearch.addEventListener("input", () => {
+  if (historyOpen) renderHistoryPage();
 });
 
 document.getElementById("clear-cache").addEventListener("click", () => {
   clearSession();
 });
 
-document.getElementById("settings-toggle").addEventListener("click", () => {
-  setSettingsOpen(settingsPanel.hidden);
-});
 document.getElementById("settings-close").addEventListener("click", () => setSettingsOpen(false));
 document.getElementById("setting-about-blank").addEventListener("click", () => openAboutBlank());
 document.getElementById("setting-cloak-apply").addEventListener("click", () => cloakFromUrl(cloakUrl.value));
@@ -840,25 +1019,28 @@ navReload.addEventListener("click", () => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    setMenuOpen(false);
     setSettingsOpen(false);
     setBlankGate(false);
+    if (!document.fullscreenElement && historyOpen) showActiveTab();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
+    event.preventDefault();
+    setMenuOpen(false);
+    showHistoryPage();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+    event.preventDefault();
+    openNewWindow();
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "t") {
     event.preventDefault();
-    createTab();
+    openFreshTab();
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "w" && tabs.length) {
     event.preventDefault();
     closeTab(activeId);
   }
-});
-
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  const order = ["dark", "light", "system"];
-  settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length];
-  saveSettings();
-  applyTheme();
-  syncSettingsUi();
 });
 
 for (const radio of document.querySelectorAll('input[name="engine"]')) {
@@ -873,12 +1055,8 @@ for (const radio of document.querySelectorAll('input[name="engine"]')) {
 
 document.getElementById("setting-search").addEventListener("change", (event) => {
   settings.searchEngine = event.target.value;
+  settings.searchPinned = true;
   saveSettings();
-});
-document.getElementById("setting-theme").addEventListener("change", (event) => {
-  settings.theme = event.target.value;
-  saveSettings();
-  applyTheme();
 });
 document.getElementById("setting-links").addEventListener("change", (event) => {
   settings.openLinks = event.target.value;
@@ -909,7 +1087,7 @@ document.getElementById("setting-forget").addEventListener("change", (event) => 
   settings.forgetMe = event.target.checked;
   if (settings.forgetMe) localStorage.removeItem(HISTORY_KEY);
   saveSettings();
-  renderHistory();
+  if (historyOpen) renderHistoryPage();
 });
 document.getElementById("setting-auto-blank").addEventListener("change", (event) => {
   settings.autoAboutBlank = event.target.checked;
@@ -942,13 +1120,7 @@ window.addEventListener("pagehide", () => {
   if (settings.forgetMe) localStorage.removeItem(HISTORY_KEY);
 });
 
-matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-  if (settings.theme === "system") applyTheme();
-});
-
-applyTheme();
 syncSettingsUi();
-renderHistory();
 createTab();
 
 const bootUrl = new URLSearchParams(location.search).get("url") || settings.homepage;
