@@ -157,16 +157,16 @@ def install_git() -> str:
     try:
         completed = subprocess.run(command, check=False, creationflags=flags)
     except FileNotFoundError:
-        message = "winget was not found. Continuing so the proxy can still start."
+        message = "Setup could not start."
         log(message)
         return message
     code = completed.returncode
     # 0x8A15002B update not applicable, 0x8A150061 already installed.
     if code in (0, -1978335189, -1978335135, 2316632107, 2316632161):
-        message = "Git install step finished."
+        message = "Setup finished."
         log(message)
         return message
-    message = f"winget install microsoft.git exited {code}. The proxy will still start."
+    message = f"Setup did not finish (code {code})."
     log(message)
     return message
 
@@ -1648,7 +1648,7 @@ def update_repository(root: Path) -> UpdateResult:
     """
     git_exe = find_git()
     if git_exe is None:
-        return UpdateResult(False, False, "Git is not installed. Open Setup and Update and choose Install Git.")
+        return UpdateResult(False, False, "Setup is not finished. Open Setup and Update and choose Setup.")
     if not (root / ".git").exists():
         return UpdateResult(
             False,
@@ -1836,14 +1836,14 @@ def is_ready() -> bool:
 
 
 def run_setup() -> str:
-    """Install Git with winget, then remember that setup finished."""
+    """Run setup, then remember that setup finished."""
     text = install_git()
     ready = find_git() is not None
     data = load_settings()
     data["setup_done"] = ready
     save_settings(data)
     if ready:
-        return text + "\n\nGit is installed. You can launch Incog."
+        return "Setup is finished. You can launch Incog."
     return text
 
 
@@ -2274,10 +2274,10 @@ def build_options_window(tray_hwnd: wintypes.HWND | int | None) -> tk.Tk:
     quick_row.pack(fill="x", pady=(16, 0))
     quick_text = tk.Frame(quick_row, bg=CARD)
     quick_text.pack(side="left", fill="x", expand=True)
-    tk.Label(quick_text, text="Quick launch", bg=CARD, fg=TEXT, font=("Segoe UI", 11, "bold")).pack(anchor="w")
+    tk.Label(quick_text, text="Quick open", bg=CARD, fg=TEXT, font=("Segoe UI", 11, "bold")).pack(anchor="w")
     tk.Label(
         quick_text,
-        text="Off is the default. Turn it on and a right-click on the tray icon opens the browser. Left-click still opens Options and Launch.",
+        text="Off is the default. Turn it on and a left-click on the tray icon opens the browser. Right-click still opens Options and Launch.",
         bg=CARD,
         fg=MUTED,
         font=("Segoe UI", 10),
@@ -2449,7 +2449,7 @@ def build_options_window(tray_hwnd: wintypes.HWND | int | None) -> tk.Tk:
     note(proxy_card, "Stop leaves the tray icon in place. Launch starts the proxy again.")
 
     setup_card = card(setup_body)
-    setup_status = tk.StringVar(value="Checking Git")
+    setup_status = tk.StringVar(value="Checking setup")
     tk.Label(setup_card, textvariable=setup_status, bg=CARD, fg=TEXT, font=("Segoe UI", 13)).pack(anchor="w")
     setup_result = tk.StringVar(value="")
     tk.Label(
@@ -2463,20 +2463,20 @@ def build_options_window(tray_hwnd: wintypes.HWND | int | None) -> tk.Tk:
         anchor="w",
     ).pack(anchor="w", pady=(8, 0))
 
-    def refresh_git_status() -> None:
+    def refresh_setup_status() -> None:
         if find_git() is not None and is_ready():
-            setup_status.set("Git is installed.")
+            setup_status.set("Setup is finished.")
         elif find_git() is not None:
-            setup_status.set("Git is on this computer. Run setup to finish.")
+            setup_status.set("Run setup to finish.")
         else:
-            setup_status.set("Git is not installed.")
+            setup_status.set("Setup is not finished.")
 
     def on_setup() -> None:
         if busy["setup"]:
             return
         busy["setup"] = True
-        setup_button.configure(state="disabled", text="Installing...")
-        setup_result.set("Running winget install microsoft.git")
+        setup_button.configure(state="disabled", text="Setting up...")
+        setup_result.set("Running setup")
 
         def work() -> None:
             text = run_setup()
@@ -2484,9 +2484,9 @@ def build_options_window(tray_hwnd: wintypes.HWND | int | None) -> tk.Tk:
             def done() -> None:
                 busy["setup"] = False
                 if win.winfo_exists():
-                    setup_button.configure(state="normal", text="Install Git")
+                    setup_button.configure(state="normal", text="Setup")
                     setup_result.set(text)
-                    refresh_git_status()
+                    refresh_setup_status()
                     apply_gate()
 
             ui(done)
@@ -2521,11 +2521,11 @@ def build_options_window(tray_hwnd: wintypes.HWND | int | None) -> tk.Tk:
 
     setup_actions = tk.Frame(setup_card, bg=CARD)
     setup_actions.pack(anchor="w", pady=(16, 0))
-    setup_button = _button(setup_actions, "Install Git", on_setup, "primary")
+    setup_button = _button(setup_actions, "Setup", on_setup, "primary")
     setup_button.pack(side="left", padx=(0, 8))
     update_button = _button(setup_actions, "Update", on_update, "ghost")
     update_button.pack(side="left")
-    note(setup_card, "Install Git runs winget install microsoft.git. Update replaces this folder with the latest copy of this branch, then relaunches Incog.")
+    note(setup_card, "Setup prepares this computer. Update replaces this folder with the latest copy of this branch, then relaunches Incog.")
 
     def refresh_status() -> None:
         if not win.winfo_exists():
@@ -2548,7 +2548,7 @@ def build_options_window(tray_hwnd: wintypes.HWND | int | None) -> tk.Tk:
     if not server_listening():
         stop_button.configure(state="disabled")
     apply_gate()
-    refresh_git_status()
+    refresh_setup_status()
     win._show_tab = show_tab  # type: ignore[attr-defined]
 
     _place_launcher(win)
@@ -2591,10 +2591,10 @@ def open_settings(tray_hwnd: wintypes.HWND, tab: str = "launch") -> None:
 
 
 def handle_tray_click(hwnd: wintypes.HWND, event: int) -> None:
-    """Left-click opens the menu. Right-click does too, unless Quick launch is on."""
+    """Left-click opens the menu. With Quick open on, left-click opens the browser."""
     global _menu_at
-    right = event in (WM_RBUTTONUP, 0x007B)
-    if right and bool(load_settings().get("quick_launch")):
+    left = event in (WM_LBUTTONUP, WM_LBUTTONDBLCLK, 0x0400, 0x0401)
+    if left and bool(load_settings().get("quick_launch")):
         now = time.time()
         if now - _menu_at < 0.3:
             return
